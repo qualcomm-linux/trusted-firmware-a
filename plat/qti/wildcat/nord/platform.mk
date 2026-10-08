@@ -261,3 +261,9 @@ include drivers/qti/watchdog/watchdog.mk
 PLAT_INCLUDES	+=	-Iinclude/drivers/qti/cpucp/${CHIPSET}
 
 include drivers/qti/sail_comm/sail_comm.mk
+include drivers/qti/cmd_db/cmd_db.mk
+include drivers/qti/pwr_utils/pwr_utils.mk
+include drivers/qti/rpmh/rpmh.mk
+
+QTI_CLOCK_RAIL_VOTE := 1
+include drivers/qti/clock/clock.mk
