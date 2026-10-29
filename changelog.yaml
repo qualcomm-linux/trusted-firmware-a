@@ -587,6 +587,12 @@ subsections:
           - title: Agatti
             scope: agatti
 
+          - title: Shikra
+            scope: shikra
+
+          - title: Shikra EVK
+            scope: shikra_evk
+
           - title: Arduino UNO Q
             scope: uno_q
 

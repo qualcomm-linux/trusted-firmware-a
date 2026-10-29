@@ -152,6 +152,10 @@ include drivers/qti/cprh/cprh.mk
 include drivers/qti/pcu/pcu.mk
 include drivers/qti/accesscontrol/access_control.mk
 
+QTI_ICB_NOCERR_ENABLED	:=	1
+QTI_ICB_CONFIG_ENABLED	:=	1
+include drivers/qti/icb/icb.mk
+
 PLAT_INCLUDES   +=	-Iinclude/drivers/qti/sec_core/${CHIPSET}		\
 			-Iinclude/drivers/qti/accesscontrol			\
 			-Iinclude/drivers/qti/qtimer/bruin			\
