@@ -5,6 +5,7 @@
  */
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #include <drivers/delay_timer.h>
 #include <drivers/qti/rimps/rimps.h>
@@ -27,6 +28,7 @@
 #define CPU_SEQ_FORCE_PWR_CTL_EN(core)	(APSS_CPU_IPM_REG(core) + 0x1cU)
 #define CPU_SEQ_FORCE_PWR_CTL_VAL(core)	(APSS_CPU_IPM_REG(core) + 0x20U)
 #define CPU_PCHANNEL_FSM_CTL(core)	(APSS_CPU_IPM_REG(core) + 0x44U)
+#define PCHANNEL_MASK_WAKEUP_MASK	0x2000U
 
 /* QTI_CORE_PWRDN_EN_MASK happens to be same across all CPUs */
 #define QTI_CORE_PWRDN_EN_MASK		1
@@ -62,13 +64,14 @@ int plat_qti_pwr_psci_init(uintptr_t warmboot_entry)
 {
 	(void)warmboot_entry;
 
+	pcu_sequencer_init();
 	saw_init();
+
 	vpp_init();
 	cprh_init();
 
-	rimps_cpu_pll_init();
 	rimps_dcvs_init();
-	pcu_sequencer_init();
+	rimps_cpu_pll_init();
 
 	return PSCI_E_SUCCESS;
 }
@@ -80,6 +83,9 @@ int plat_qti_pwr_psci_init(uintptr_t warmboot_entry)
 int plat_qti_pwr_domain_on(u_register_t mpidr, int core_pos)
 {
 	(void)mpidr;
+
+	/* Disable PCU collapse mode before the software power-up sequence. */
+	pcu_cpu_select_mode((unsigned int)core_pos, PCU_PWR_IDX_RUN);
 
 	/* Program skew between en_few and en_rest. */
 	mmio_write_32(CPU_HEAD_SWITCH_CTL(core_pos), 0x28U);
@@ -109,6 +115,10 @@ int plat_qti_pwr_domain_on(u_register_t mpidr, int core_pos)
 	mmio_write_32(CPU_SEQ_FORCE_PWR_CTL_VAL(core_pos), 0x40cU);
 	udelay(2);
 
+	/* Unmask wakeup before requesting the core's P-channel power-up. */
+	mmio_clrbits_32(CPU_PCHANNEL_FSM_CTL(core_pos),
+			PCHANNEL_MASK_WAKEUP_MASK);
+
 	/* Assert the core P-channel power-up request. */
 	mmio_write_32(CPU_PCHANNEL_FSM_CTL(core_pos), 0x1U);
 
@@ -127,15 +137,49 @@ int plat_qti_pwr_domain_on(u_register_t mpidr, int core_pos)
 	return PSCI_E_SUCCESS;
 }
 
+static void pcu_apply_pwr_state(const uint8_t *states, int pwr_idx,
+				unsigned int core_pos);
+
+static bool pcu_state_is_powered_off(uint8_t state)
+{
+	return (state == QTI_LOCAL_STATE_OFF) ||
+	       (state == QTI_LOCAL_STATE_DEEPOFF);
+}
+
+/* Select the CPU/L3 PCU mode corresponding to a PSCI CPU_SUSPEND state. */
+static int pcu_suspend_pwr_idx(const uint8_t *states)
+{
+	if (states[QTI_PWR_LVL1] == QTI_LOCAL_STATE_DEEPOFF) {
+		return PCU_PWR_IDX_D4;
+	}
+
+	if (states[QTI_PWR_LVL0] == QTI_LOCAL_STATE_DEEPOFF) {
+		return PCU_PWR_IDX_C4;
+	}
+
+	if (states[QTI_PWR_LVL0] == QTI_LOCAL_STATE_OFF) {
+		return PCU_PWR_IDX_C3;
+	}
+
+	return PCU_PWR_IDX_RUN;
+}
+
 /*
  * plat_qti_pwr_domain_on_finish - per-core setup once it has come online.
+ * Return any PCU sequencers left in a collapse mode to RUN after hotplug.
+ * plat_cluster_init_wrapper() is called here so that the first CPU in each
+ * cluster to come online initializes the DSU cluster registers.
  */
 void plat_qti_pwr_domain_on_finish(int core_pos, const uint8_t *states)
 {
 	(void)core_pos;
-	(void)states;
+
+	if (pcu_state_is_powered_off(states[QTI_PWR_LVL1])) {
+		pcu_l3_select_mode(PCU_PWR_IDX_RUN);
+	}
 
 	plat_qti_gic_pcpu_init();
+	plat_cluster_init_wrapper();
 }
 
 void plat_qti_set_cpupwrctlr_val(void)
@@ -150,20 +194,19 @@ void plat_qti_set_cpupwrctlr_val(void)
 }
 
 /*
- * pcu_apply_pwr_state - select the PCU hardware sequence for the requested
- * OFF-level power state, ahead of the WFI that hands control to the PCU/
- * RIMPS sequencers. Only QTI_LOCAL_STATE_OFF is wired to a PCU mode; deeper
- * CPU standby (QTI_LOCAL_STATE_STB) stays a plain WFI retention, same as
- * before this driver existed.
+ * pcu_apply_pwr_state - configure PCU mode for domains leaving or returning
+ * from OFF or DEEPOFF. Select collapse ahead of WFI and disable it on resume
+ * or hotplug power-on. Deeper CPU standby remains a plain WFI.
  */
-static void pcu_apply_pwr_state(const uint8_t *states)
+static void pcu_apply_pwr_state(const uint8_t *states, int pwr_idx,
+				unsigned int core_pos)
 {
-	if (states[QTI_PWR_LVL0] == QTI_LOCAL_STATE_OFF) {
-		pcu_cpu_select_mode(plat_my_core_pos(), PCU_PWR_IDX_PWR_COLLAPSE);
+	if (pcu_state_is_powered_off(states[QTI_PWR_LVL0])) {
+		pcu_cpu_select_mode(core_pos, pwr_idx);
 	}
 
-	if (states[QTI_PWR_LVL1] == QTI_LOCAL_STATE_OFF) {
-		pcu_l3_select_mode(PCU_PWR_IDX_PWR_COLLAPSE);
+	if (pcu_state_is_powered_off(states[QTI_PWR_LVL1])) {
+		pcu_l3_select_mode(pwr_idx);
 	}
 }
 
@@ -173,23 +216,24 @@ static void pcu_apply_pwr_state(const uint8_t *states)
  */
 void plat_qti_pwr_domain_off(const uint8_t *states)
 {
-	pcu_apply_pwr_state(states);
+	pcu_apply_pwr_state(states, PCU_PWR_IDX_PWR_COLLAPSE,
+			    plat_my_core_pos());
+
+	if (pcu_state_is_powered_off(states[QTI_PWR_LVL0])) {
+		mmio_setbits_32(CPU_PCHANNEL_FSM_CTL(plat_my_core_pos()),
+				PCHANNEL_MASK_WAKEUP_MASK);
+	}
 }
 
 void plat_qti_pwr_domain_suspend(const uint8_t *states)
 {
-	pcu_apply_pwr_state(states);
+	pcu_apply_pwr_state(states, pcu_suspend_pwr_idx(states),
+			    plat_my_core_pos());
 }
 
 void plat_qti_pwr_domain_suspend_finish(const uint8_t *states)
 {
-	if (states[QTI_PWR_LVL0] == QTI_LOCAL_STATE_OFF) {
-		pcu_cpu_select_mode(plat_my_core_pos(), PCU_PWR_IDX_RUN);
-	}
-
-	if (states[QTI_PWR_LVL1] == QTI_LOCAL_STATE_OFF) {
-		pcu_l3_select_mode(PCU_PWR_IDX_RUN);
-	}
+	pcu_apply_pwr_state(states, PCU_PWR_IDX_RUN, plat_my_core_pos());
 }
 
 void plat_qti_invoke_unhandled_isr(uint32_t id, void *handle)
@@ -203,7 +247,15 @@ const unsigned int *plat_qti_pm_idle_states(void)
 	static const unsigned int idle_states[] = {
 		qti_make_pwrstate_lvl0(QTI_LOCAL_STATE_STB,
 				       PSTATE_TYPE_STANDBY),
-		qti_make_pwrstate_lvl1(QTI_LOCAL_STATE_OFF, QTI_LOCAL_STATE_OFF,
+		/* CPU C3: PCU mode 3. */
+		qti_make_pwrstate_lvl0(QTI_LOCAL_STATE_OFF,
+				       PSTATE_TYPE_POWERDOWN),
+		/* CPU C4: PCU mode 4. */
+		qti_make_pwrstate_lvl0(QTI_LOCAL_STATE_DEEPOFF,
+				       PSTATE_TYPE_POWERDOWN),
+		/* L3 D4: the PSCI composite requires every core to be in C4. */
+		qti_make_pwrstate_lvl1(QTI_LOCAL_STATE_DEEPOFF,
+				       QTI_LOCAL_STATE_DEEPOFF,
 				       PSTATE_TYPE_POWERDOWN),
 		0,
 	};
