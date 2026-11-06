@@ -20,6 +20,15 @@
 #include <platform_def.h>
 #include <qti_plat.h>
 
+#ifdef PLAT_IMEM_BASE
+IMPORT_SYM(uintptr_t, __BL31_IMEM_TEXT_START__, bl31_imem_text_start);
+IMPORT_SYM(uintptr_t, __BL31_IMEM_TEXT_END__,   bl31_imem_text_end);
+IMPORT_SYM(uintptr_t, __BL31_IMEM_DATA_START__, bl31_imem_data_start);
+IMPORT_SYM(uintptr_t, __BL31_IMEM_DATA_END__,   bl31_imem_data_end);
+IMPORT_SYM(uintptr_t, __BL31_IMEM_BSS_START__,  bl31_imem_bss_start);
+IMPORT_SYM(uintptr_t, __BL31_IMEM_BSS_END__,    bl31_imem_bss_end);
+#endif
+
 /*
  * Table of regions for various BL stages to map using the MMU.
  * This doesn't include TZRAM as the 'mem_layout' argument passed to
@@ -27,8 +36,20 @@
  */
 
 const mmap_region_t plat_qti_mmap[] = {
+#ifdef PLAT_IMEM_BASE
+	MAP_REGION_FLAT(QTI_DEVICE_BASE,
+			PLAT_IMEM_BASE - QTI_DEVICE_BASE,
+			MT_DEVICE | MT_RW | EL3_PAS),
+	MAP_REGION_FLAT(PLAT_IMEM_BASE, PLAT_IMEM_SIZE,
+			MT_MEMORY | MT_RW | EL3_PAS),
+	MAP_REGION_FLAT(PLAT_IMEM_BASE + PLAT_IMEM_SIZE,
+			QTI_DEVICE_SIZE - (PLAT_IMEM_BASE - QTI_DEVICE_BASE)
+					- PLAT_IMEM_SIZE,
+			MT_DEVICE | MT_RW | EL3_PAS),
+#else
 	MAP_REGION_FLAT(QTI_DEVICE_BASE, QTI_DEVICE_SIZE,
 			MT_DEVICE | MT_RW | EL3_PAS),
+#endif
 #ifdef QTI_TME_FUSE_CONTROLLER_BASE
 	MAP_REGION_FLAT(QTI_TME_FUSE_CONTROLLER_BASE,
 			QTI_TME_FUSE_CONTROLLER_LENGTH,
@@ -159,6 +180,28 @@ void qti_setup_page_tables(uintptr_t total_base, size_t total_size,
 
 	/* Now (re-)map the platform-specific memory regions */
 	mmap_add(plat_qti_mmap);
+
+#ifdef PLAT_IMEM_BASE
+	mmap_add_region(bl31_imem_text_start, bl31_imem_text_start,
+			bl31_imem_text_end - bl31_imem_text_start,
+			MT_CODE | EL3_PAS);
+
+	if (bl31_imem_data_end > bl31_imem_data_start)
+		mmap_add_region(bl31_imem_data_start, bl31_imem_data_start,
+				bl31_imem_data_end - bl31_imem_data_start,
+				MT_RW_DATA | EL3_PAS);
+
+	if (bl31_imem_bss_end > bl31_imem_bss_start)
+		mmap_add_region(bl31_imem_bss_start, bl31_imem_bss_start,
+				bl31_imem_bss_end - bl31_imem_bss_start,
+				MT_RW_DATA | EL3_PAS);
+#endif
+
+#ifdef TFA_IMEM_BASE
+	mmap_add_region(TFA_IMEM_BASE, TFA_IMEM_BASE,
+			TFA_IMEM_SIZE,
+			MT_RW_DATA | EL3_PAS);
+#endif
 
 	/* Create the page tables to reflect the above mappings */
 	init_xlat_tables();

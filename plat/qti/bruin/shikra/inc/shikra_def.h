@@ -116,6 +116,13 @@
 #define PLAT_MAX_PWR_LVL		2
 
 /*----------------------------------------------------------------------------*/
+/* EL3 internal memory (IMEM)                                                 */
+/*----------------------------------------------------------------------------*/
+#define PLAT_IMEM_BASE			0x0C100000
+#define PLAT_IMEM_SIZE			0x00014000	/* 80 KB */
+#define PLAT_IMEM_TFA_SIZE		0x0000D000	/* 52 KB: TF-A code+data+bss window */
+
+/*----------------------------------------------------------------------------*/
 /* IP protected memory (TA execution area)                                    */
 /*----------------------------------------------------------------------------*/
 #define QTI_PIMEM_BASE			0x10000000
@@ -224,7 +231,7 @@
 /* SHARED_IMEM address space for the BL31 ring-buffer pointer                 */
 /*----------------------------------------------------------------------------*/
 #define SHARED_IMEM_BASE			ULL(0x0C11E000)
-#define SHARED_IMEM_SIZE			0x00001000
+#define SHARED_IMEM_SIZE			ULL(0x00001000)
 
 #define TFA_BL31_RING_LOG_BASE			(SHARED_IMEM_BASE + ULL(0xCF0))
 
@@ -233,10 +240,10 @@
 /*----------------------------------------------------------------------------*/
 #define TFA_IMEM_BASE				ULL(0x0C10D000)
 /* TF-A IMEM allocation. */
-#define TFA_IMEM_SIZE				0x00002000
+#define TFA_IMEM_SIZE				ULL(0x00002000)
 
 /* BL31 ring buffer resides in the Shikra IMEM allocation. */
-#define TFA_BL31_RING_BUFFER_IN_TZ_IMEM_BASE	(TFA_IMEM_BASE)
+#define TFA_BL31_RING_BUFFER_IN_TZ_IMEM_BASE	TFA_IMEM_BASE
 
 /*----------------------------------------------------------------------------*/
 /* Shared IMEM space */
@@ -250,7 +257,7 @@
  *
  * Start Address    Page Size       Region
  * =======================================
- * 0C100000         52K             Reserved
+ * 0C100000         52K             TF-A code/data
  * 0C10D000         4K              TFA ringbuffer
  * 0C10E000         4K              TFA Reserved
  * ... other shared data
