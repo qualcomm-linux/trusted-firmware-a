@@ -106,6 +106,17 @@ BL31_SOURCES		+=	drivers/delay_timer/generic_delay_timer.c		\
 				$(PLAT_PATH)/bruin/common/bruin_topology.c		\
 				$(PLAT_PATH)/bruin/common/bruin_pm.c
 
+ifeq (${SPMC_AT_EL3},1)
+include lib/libfdt/libfdt.mk
+include common/fdt_wrappers.mk
+BL31_SOURCES	+=	${FDT_WRAPPERS_SOURCES}					\
+			common/uuid.c						\
+			$(PLAT_PATH)/common/src/qti_el3_spmc.c
+
+TOS_FW_CONFIG_DTS	:=	$(PLAT_PATH)/bruin/$(CHIPSET)/$(PLAT)/fdts/shikra_tos_fw_manifest.dts
+FDT_SOURCES		+=	${TOS_FW_CONFIG_DTS}
+endif
+
 include drivers/qti/smem/smem.mk
 include drivers/qti/chipinfo/chipinfo.mk
 include drivers/qti/clock/clock.mk
