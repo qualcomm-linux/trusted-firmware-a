@@ -21,7 +21,6 @@
 
 /* Shikra feature configuration consumed by VPP and RIMPS. */
 #define VPP_ACD_ON			1
-#define VPP_AVG_ON			0
 #define VPP_AUTO_APM			1
 
 /* PMIC step size and APM crossover voltages in mV. */
@@ -275,97 +274,96 @@ static vpp_voltage_settings_t * const volt_setting_table[VPP_CLK_TOTAL] = {
 
 /*
  * OSM settings: bins 0 and 1 share the same plan for each CPR revision.
- * Fields: vlvl, lval, clk_src, max_core_count, vc, acd_acdcr, acd_acdsscr,
- * acd_avg_cfg_2.
+ * Fields: vlvl, lval, clk_src, max_core_count, vc, acd_acdcr, acd_acdsscr.
  */
 
 static const vpp_osm_t osm_l3_rev0[] = {
-	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_TUR, 71, 1, 4, 3, 0x882F5FFD, 0x9F1, 0x0 },
+	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_TUR, 71, 1, 4, 3, 0x882F5FFD, 0x9F1 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_silver_rev1[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_TUR, 94, 1, 4, 3, 0x802B5FFD, 0x961, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961 },
+	{ VPP_VLVL_TUR, 94, 1, 4, 3, 0x802B5FFD, 0x961 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_silver_sb2_rev0[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_l3_sb2_rev1[] = {
-	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0xA02D5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x802C5FFD, 0x961, 0x0 },
+	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0xA02D5FFD, 0x961 },
+	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x802C5FFD, 0x961 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_gold_rev0[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_TUR, 99, 1, 4, 3, 0x882F5FFD, 0x9F1, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_TUR, 99, 1, 4, 3, 0x882F5FFD, 0x9F1 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_l3_sb2_rev0[] = {
-	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x882F5FFD, 0x9F1, 0x0 },
+	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x882F5FFD, 0x9F1 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_silver_sb2_rev1[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_l3_rev1[] = {
-	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0xA02D5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x802C5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_TUR, 71, 1, 4, 3, 0xA02B5FFD, 0x961, 0x0 },
+	{ VPP_VLVL_LOWSVS, 29, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 42, 1, 4, 1, 0xA02D5FFD, 0x961 },
+	{ VPP_VLVL_NOM, 63, 1, 4, 2, 0x802C5FFD, 0x961 },
+	{ VPP_VLVL_TUR, 71, 1, 4, 3, 0xA02B5FFD, 0x961 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_gold_sb2_rev1[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_gold_sb2_rev0[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_gold_rev1[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961, 0x0 },
-	{ VPP_VLVL_TUR, 99, 1, 4, 3, 0x802B5FFD, 0x961, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x802D5FFD, 0x961 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0xA02B5FFD, 0x961 },
+	{ VPP_VLVL_TUR, 99, 1, 4, 3, 0x802B5FFD, 0x961 },
 	{ VPP_VLVL_INVALID }
 };
 
 static const vpp_osm_t osm_silver_rev0[] = {
-	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1, 0x0 },
-	{ VPP_VLVL_TUR, 94, 1, 4, 3, 0x882F5FFD, 0x9F1, 0x0 },
+	{ VPP_VLVL_LOWSVS, 40, 1, 4, 0, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_SVS, 53, 1, 4, 1, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_NOM, 78, 1, 4, 2, 0x882F5FFD, 0x9F1 },
+	{ VPP_VLVL_TUR, 94, 1, 4, 3, 0x882F5FFD, 0x9F1 },
 	{ VPP_VLVL_INVALID }
 };
 
@@ -467,7 +465,6 @@ static const vpp_fuse_adj_t * const fuse_adj_table[VPP_CLK_TOTAL] = {
 void vpp_init_device_info(vpp_device_t *vpp_device_info)
 {
 	vpp_device_info->prop.acd_enable = VPP_ACD_ON;
-	vpp_device_info->prop.avg_enable = VPP_AVG_ON;
 	vpp_device_info->speed_bin = VPP_SPEED_BIN;
 	vpp_device_info->cpr_local_rev = VPP_CPR_LOCAL_RC;
 }

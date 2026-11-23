@@ -36,7 +36,6 @@ typedef enum {
 
 typedef struct {
 	uint8_t acd_enable;
-	uint8_t avg_enable;
 } vpp_prop_feature_t;
 
 typedef struct {
@@ -54,7 +53,6 @@ typedef struct {
 	uint8_t vc;
 	uint32_t acd_acdcr;
 	uint32_t acd_acdsscr;
-	uint32_t acd_avg_cfg_2;
 } vpp_osm_t;
 
 /* Fused-corner CPRH programming data; vc selects the hardware virtual corner. */
