@@ -9,6 +9,15 @@
 
 #include <qti_plat.h>
 
+void plat_cluster_init_wrapper(void)
+{
+	/* Wildcat does not use the Bruin cluster initialization sequence. */
+}
+
+void plat_qti_bl31_setup_pre(void)
+{
+}
+
 void plat_qti_bl31_setup_post(void)
 {
 }
