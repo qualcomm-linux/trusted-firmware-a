@@ -185,6 +185,18 @@ TOS_FW_CONFIG_DTS	:=	$(QTI_PLAT_PATH)/nord/fdts/nord_tos_fw_manifest.dts
 FDT_SOURCES		+=	${TOS_FW_CONFIG_DTS}
 endif
 
+# Logical partition (EL3 LSP) used by OP-TEE to
+# reach services in EL3 over FF-A.
+QTI_TEE_LSP	?=	$(if $(filter 1,${SPMC_AT_EL3}),1,0)
+$(eval $(call assert_boolean,QTI_TEE_LSP))
+$(eval $(call add_define,QTI_TEE_LSP))
+ifeq (${QTI_TEE_LSP},1)
+ifneq (${SPMC_AT_EL3},1)
+$(error QTI_TEE_LSP=1 requires SPMC_AT_EL3=1)
+endif
+BL31_SOURCES	+=	${PLAT_QTI_ROOT}/common/src/qti_el3_spmc_tee_lsp.c
+endif
+
 #### GIC related configuration ####
 # GIC-700 is based on GICv4.1
 GIC_ENABLE_V4_EXTN	:=	1

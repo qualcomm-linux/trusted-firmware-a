@@ -78,9 +78,12 @@ int el3_sp_desc_validate(void)
 			return -EINVAL;
 		}
 
-		/* Ensure that LP only supports receiving direct requests. */
+		/*
+		 * Ensure that LP only supports receiving direct requests
+		 * (DIRECT_REQ and/or DIRECT_REQ2)
+		 */
 		if (lp_desc->properties &
-		    ~(FFA_PARTITION_DIRECT_REQ_RECV)) {
+		    ~(FFA_PARTITION_DIRECT_REQ_RECV | FFA_PARTITION_DIRECT_REQ2_RECV)) {
 			ERROR("Invalid partition properties (0x%x)\n",
 			      lp_desc->properties);
 			return -EINVAL;
