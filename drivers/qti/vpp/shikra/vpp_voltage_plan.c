@@ -21,7 +21,6 @@
 
 /* Shikra feature configuration consumed by VPP and RIMPS. */
 #define VPP_ACD_ON			1
-#define VPP_AUTO_APM			1
 
 /* PMIC step size and APM crossover voltages in mV. */
 #define VPP_PMIC_STEP_SIZE		4
@@ -503,8 +502,7 @@ void vpp_init_voltage_plan(vpp_clk_enum clk, vpp_internal_t *voltage_plan,
 }
 
 void vpp_get_apm_vc(const char *rail, const char *clk, uint8_t *apm_vc,
-		    uint16_t *apm_threshold_mV, uint16_t *apm_intermediate_mV,
-		    uint8_t *is_required)
+		    uint16_t *apm_threshold_mV, uint16_t *apm_intermediate_mV)
 {
 	const vpp_t *vpp;
 
@@ -515,7 +513,6 @@ void vpp_get_apm_vc(const char *rail, const char *clk, uint8_t *apm_vc,
 	*apm_vc = vpp->cprh[vpp->cnt - 1].vc + 1;
 	*apm_threshold_mV = VPP_APM_THRESHOLD_VOLTAGE;
 	*apm_intermediate_mV = VPP_APM_INTERMEDIATE_VOLTAGE;
-	*is_required = VPP_AUTO_APM ? APM_AUTO_MODE : APM_SW_MODE;
 }
 
 static uint32_t vpp_round_up(uint32_t value, uint32_t multiplier)

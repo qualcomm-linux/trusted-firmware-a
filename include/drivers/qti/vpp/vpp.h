@@ -58,7 +58,6 @@ typedef struct {
 /* Fused-corner CPRH programming data; vc selects the hardware virtual corner. */
 typedef struct {
 	uint8_t vc;
-	uint8_t band;
 	uint16_t ceil_mV;
 	uint16_t floor_mV;
 	uint16_t target_quot;
@@ -74,21 +73,12 @@ typedef struct {
 	vpp_cprh_t cprh[VPP_MAX_LUT_SIZE];
 } vpp_t;
 
-enum vpp_apm_mode {
-	APM_DISABLED = 0,
-	APM_SW_MODE,
-	APM_AUTO_MODE,
-};
-
 /*
  * vpp_get_apm_vc - virtual corner / threshold for the APM intermediate
  * voltage crossover on a rail/clock domain.
- *
- * is_required is set to an enum vpp_apm_mode value (APM_AUTO_MODE for Shikra).
  */
 void vpp_get_apm_vc(const char *rail, const char *clk, uint8_t *apm_vc,
-		    uint16_t *apm_threshold_mV, uint16_t *apm_intermediate_mV,
-		    uint8_t *is_required);
+		    uint16_t *apm_threshold_mV, uint16_t *apm_intermediate_mV);
 
 /* vpp_get_plan - osm/cprh data for a rail/clock domain, or NULL if unknown. */
 const vpp_t *vpp_get_plan(const char *rail, const char *clk);
