@@ -11,6 +11,15 @@
 
 #define MAX_XLAT_TABLES			12
 
+#define MAX_XLAT_TABLES			12
+
+/*
+ * Maximum BL31 size is 0xFF000 (1020 KB)
+ *
+ * 0xA13F_F000 - 0xA140_0000 (4 KB) is reserved for FF-A communication
+ * between secure OS and QTI TEE LSP.
+ */
+
 #define BL31_BASE			0xA1300000
 #define BL31_SIZE			0x000C8000	/* 800KB */
 #define BL31_LIMIT			(BL31_BASE + BL31_SIZE)

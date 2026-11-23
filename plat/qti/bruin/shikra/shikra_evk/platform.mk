@@ -120,6 +120,18 @@ TOS_FW_CONFIG_DTS	:=	$(PLAT_PATH)/bruin/$(CHIPSET)/$(PLAT)/fdts/shikra_tos_fw_ma
 FDT_SOURCES		+=	${TOS_FW_CONFIG_DTS}
 endif
 
+# Logical partition (EL3 LSP) used by OP-TEE to
+# reach services in EL3 over FF-A.
+QTI_TEE_LSP	?=	$(if $(filter 1,${SPMC_AT_EL3}),1,0)
+$(eval $(call assert_boolean,QTI_TEE_LSP))
+$(eval $(call add_define,QTI_TEE_LSP))
+ifeq (${QTI_TEE_LSP},1)
+ifneq (${SPMC_AT_EL3},1)
+$(error QTI_TEE_LSP=1 requires SPMC_AT_EL3=1)
+endif
+BL31_SOURCES	+=	$(PLAT_PATH)/common/src/qti_el3_spmc_tee_lsp.c
+endif
+
 include drivers/qti/smem/smem.mk
 include drivers/qti/chipinfo/chipinfo.mk
 include drivers/qti/clock/clock.mk
