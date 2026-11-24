@@ -857,6 +857,13 @@ void spmc_sp_common_setup(struct secure_partition_desc *sp,
 		spmc_create_boot_info(ep_info, sp);
 
 		/*
+		 * The SP may read the boot information with its MMU and data
+		 * caches disabled, so clean it to the point of coherency.
+		 */
+		flush_dcache_range((uintptr_t)ffa_boot_info_mem,
+				   FFA_BOOT_INFO_SIZE);
+
+		/*
 		 * We have consumed what we need from ep args so we can now
 		 * zero them before we start populating with new information
 		 * specifically for the SP.
