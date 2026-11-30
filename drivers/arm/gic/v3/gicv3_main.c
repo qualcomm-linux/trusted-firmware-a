@@ -268,6 +268,29 @@ void gicv3_rdistif_on(unsigned int proc_num)
 {
 }
 
+/*
+ * Set GICR_WAKER.ProcessorSleep and wait for ChildrenAsleep to track it.
+ * This is separate from powering the Redistributor through GICR_PWRR.
+ */
+void gicv3_rdistif_set_processor_sleep(unsigned int proc_num, bool sleep)
+{
+	uintptr_t gicr_base;
+
+	assert(gicv3_driver_data != NULL);
+	assert(proc_num < gicv3_driver_data->rdistif_num);
+	assert(gicv3_driver_data->rdistif_base_addrs != NULL);
+	assert(IS_IN_EL3());
+
+	gicr_base = gicv3_driver_data->rdistif_base_addrs[proc_num];
+	assert(gicr_base != 0U);
+
+	if (sleep) {
+		gicv3_rdistif_mark_core_asleep(gicr_base);
+	} else {
+		gicv3_rdistif_mark_core_awake(gicr_base);
+	}
+}
+
 /*******************************************************************************
  * This function enables the GIC CPU interface of the calling CPU using only
  * system register accesses.
