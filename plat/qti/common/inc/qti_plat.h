@@ -111,6 +111,9 @@ void plat_cluster_init_wrapper(void);
  */
 const unsigned int *plat_qti_pm_idle_states(void);
 
+/* Translate an HLOS StateID field to the platform's PSCI local state. */
+uint8_t plat_qti_map_pstate_state(unsigned int level, uint8_t state_id);
+
 typedef struct chip_id_info {
 	uint16_t jtag_id;
 	uint16_t chipinfo_id;

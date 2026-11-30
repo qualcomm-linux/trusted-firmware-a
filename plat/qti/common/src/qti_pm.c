@@ -21,10 +21,40 @@
 
 #define QTI_LOCAL_PSTATE_MASK		((1 << QTI_LOCAL_PSTATE_WIDTH) - 1)
 
+#if defined(QTI_NORD_LPM)
+/* HLOS still supplies the legacy AffLvl field alongside Nord's 16-bit ID. */
+#define QTI_NORD_STATE_ID_MASK		0xFFFFU
+#define QTI_NORD_LEGACY_PWR_LVL_SHIFT	24U
+#define QTI_NORD_LEGACY_PWR_LVL_MASK	(0x3U << QTI_NORD_LEGACY_PWR_LVL_SHIFT)
+#endif
+
+#if defined(PLAT_QTI_PSCI_FIELD_WIDTHS)
+static const uint8_t qti_pstate_field_widths[PLAT_MAX_PWR_LVL + 1U] =
+	PLAT_QTI_PSCI_FIELD_WIDTHS;
+#endif
+
+static unsigned int qti_pstate_field_width(unsigned int level)
+{
+#if defined(PLAT_QTI_PSCI_FIELD_WIDTHS)
+	return qti_pstate_field_widths[level];
+#else
+	(void)level;
+	return QTI_LOCAL_PSTATE_WIDTH;
+#endif
+}
+
 #if PSCI_OS_INIT_MODE
-#define QTI_LAST_AT_PLVL_MASK		(QTI_LOCAL_PSTATE_MASK <<	\
-					 (QTI_LOCAL_PSTATE_WIDTH *	\
-					  (PLAT_MAX_PWR_LVL + 1)))
+static unsigned int qti_pstate_id_width(void)
+{
+	unsigned int level;
+	unsigned int width = 0U;
+
+	for (level = 0U; level <= PLAT_MAX_PWR_LVL; level++) {
+		width += qti_pstate_field_width(level);
+	}
+
+	return width;
+}
 #endif
 
 #if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
@@ -35,11 +65,19 @@
 
 
 #pragma weak plat_qti_set_cpupwrctlr_val
+#pragma weak plat_qti_map_pstate_state
 
 /* Stub function by default */
 void plat_qti_set_cpupwrctlr_val(void)
 {
 
+}
+
+/* Platforms without hardware-specific StateID fields use identity mapping. */
+uint8_t plat_qti_map_pstate_state(unsigned int level, uint8_t state_id)
+{
+	(void)level;
+	return state_id;
 }
 
 
@@ -52,21 +90,40 @@ int qti_validate_power_state(unsigned int power_state,
 			     psci_power_state_t *req_state)
 {
 	unsigned int state_id;
+	unsigned int pstate_to_match = power_state;
 	int i;
 	const unsigned int *idle_states = plat_qti_pm_idle_states();
 #if PSCI_OS_INIT_MODE
-	unsigned int state_to_match = power_state;
+	unsigned int last_at_mask;
+#if defined(QTI_NORD_LPM)
+	unsigned int last_at_pwrlvl;
 #endif
-#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+#endif
+#if defined(QTI_NORD_LPM)
+	unsigned int legacy_pwrlvl;
+#elif PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
 	unsigned int topology_pwr_lvl, target_pwr_lvl;
 #endif
 
 	assert(req_state);
 
-#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+#if PSCI_OS_INIT_MODE
+	last_at_mask = QTI_LOCAL_PSTATE_MASK << qti_pstate_id_width();
+#endif
+
+#if defined(QTI_NORD_LPM)
+	legacy_pwrlvl = (power_state & QTI_NORD_LEGACY_PWR_LVL_MASK) >>
+		QTI_NORD_LEGACY_PWR_LVL_SHIFT;
+	if (legacy_pwrlvl > PLAT_MAX_PWR_LVL) {
+		WARN("NCC PSCI: invalid legacy affinity level %u in "
+		     "power-state=0x%x\n", legacy_pwrlvl, power_state);
+		return PSCI_E_INVALID_PARAMS;
+	}
+	pstate_to_match &= ~QTI_NORD_LEGACY_PWR_LVL_MASK;
+#elif PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
 	topology_pwr_lvl = (power_state & QTI_TOPOLOGY_PWR_LVL_MASK) >>
 			   QTI_TOPOLOGY_PWR_LVL_SHIFT;
-	state_to_match &= ~QTI_TOPOLOGY_PWR_LVL_MASK;
+	pstate_to_match &= ~QTI_TOPOLOGY_PWR_LVL_MASK;
 #endif
 
 	/*
@@ -76,35 +133,56 @@ int qti_validate_power_state(unsigned int power_state,
 	 */
 	for (i = 0; !!idle_states[i]; i++) {
 #if PSCI_OS_INIT_MODE
-		if ((state_to_match & ~QTI_LAST_AT_PLVL_MASK) ==
+		if ((pstate_to_match & ~last_at_mask) ==
 		    idle_states[i])
 #else
-		if (power_state == idle_states[i])
+		if (pstate_to_match == idle_states[i])
 #endif
 			break;
 	}
 
 	/* Return error if entry not found in the idle state array */
-	if (!idle_states[i])
+	if (!idle_states[i]) {
+#if defined(QTI_NCC_CPU)
+		WARN("NCC PSCI: state-id 0x%x (power-state=0x%x) is not "
+		     "advertised by the NCC idle-state table (type=%u)\n",
+		     psci_get_pstate_id(power_state), power_state,
+		     psci_get_pstate_type(power_state));
+#endif
 		return PSCI_E_INVALID_PARAMS;
+	}
 
 	i = 0;
 	state_id = psci_get_pstate_id(power_state);
-#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+#if defined(QTI_NORD_LPM)
+	state_id &= QTI_NORD_STATE_ID_MASK;
+#if PSCI_OS_INIT_MODE
+	last_at_pwrlvl = (psci_get_pstate_id(power_state) >>
+			   qti_pstate_id_width()) & QTI_LOCAL_PSTATE_MASK;
+#endif
+#elif PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
 	state_id &= ~QTI_TOPOLOGY_PWR_LVL_MASK;
 #endif
 
-	/* Parse the State ID and populate the state info parameter */
+	/* Parse and translate each hierarchy field into a platform local state. */
 	for (i = QTI_PWR_LVL0; i <= PLAT_MAX_PWR_LVL; i++) {
-		req_state->pwr_domain_state[i] = state_id &
-		    QTI_LOCAL_PSTATE_MASK;
-		state_id >>= QTI_LOCAL_PSTATE_WIDTH;
+		unsigned int width = qti_pstate_field_width((unsigned int)i);
+		unsigned int field_mask = (1U << width) - 1U;
+		uint8_t local_state = (uint8_t)(state_id & field_mask);
+
+		req_state->pwr_domain_state[i] =
+			plat_qti_map_pstate_state((unsigned int)i, local_state);
+		state_id >>= width;
 	}
 #if PSCI_OS_INIT_MODE
+#if defined(QTI_NORD_LPM)
+	req_state->last_at_pwrlvl = last_at_pwrlvl;
+#else
 	req_state->last_at_pwrlvl = state_id & QTI_LOCAL_PSTATE_MASK;
 #endif
+#endif
 
-#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE && !defined(QTI_NORD_LPM)
 	/*
 	 * Validate HLOS's optional topology level against the highest non-RUN
 	 * state in the composite StateID. Zero retains compatibility with
@@ -175,6 +253,28 @@ static void qti_cpu_power_on_finish(const psci_power_state_t *target_state)
 static void qti_cpu_standby(plat_local_state_t cpu_state)
 {
 	u_register_t scr;
+
+#if defined(QTI_NORD_LPM)
+	if ((cpu_state == QTI_NORD_LOCAL_STATE_C3) ||
+	    (cpu_state == QTI_NORD_LOCAL_STATE_C4)) {
+		psci_power_state_t target_state = { { PSCI_LOCAL_STATE_RUN } };
+		const uint8_t *pwr_states =
+			(const uint8_t *)target_state.pwr_domain_state;
+
+		/* Leave higher power domains running for CPU-only retention. */
+		target_state.pwr_domain_state[PSCI_CPU_PWR_LVL] = cpu_state;
+		if (read_isr_el1() != 0U) {
+			return;
+		}
+
+		/* NCC permissions and wake routing must bracket the standby WFI. */
+		plat_qti_pwr_domain_suspend(pwr_states);
+		dsb();
+		wfi();
+		plat_qti_pwr_domain_suspend_finish(pwr_states);
+		return;
+	}
+#endif
 
 	assert(cpu_state == QTI_LOCAL_STATE_STB);
 
@@ -312,13 +412,15 @@ void qti_get_sys_suspend_power_state(psci_power_state_t *req_state)
 	power_state = idle_states[i - 1];
 	state_id = psci_get_pstate_id(power_state);
 
-	i = 0;
+	/* Parse and translate all hierarchy fields, including the 8-bit level 2. */
+	for (i = QTI_PWR_LVL0; i <= PLAT_MAX_PWR_LVL; i++) {
+		unsigned int width = qti_pstate_field_width((unsigned int)i);
+		unsigned int field_mask = (1U << width) - 1U;
+		uint8_t local_state = (uint8_t)(state_id & field_mask);
 
-	/* Parse the State ID and populate the state info parameter */
-	while (state_id) {
-		req_state->pwr_domain_state[i++] =
-		    state_id & QTI_LOCAL_PSTATE_MASK;
-		state_id >>= QTI_LOCAL_PSTATE_WIDTH;
+		req_state->pwr_domain_state[i] =
+			plat_qti_map_pstate_state((unsigned int)i, local_state);
+		state_id >>= width;
 	}
 
 #if PSCI_OS_INIT_MODE
