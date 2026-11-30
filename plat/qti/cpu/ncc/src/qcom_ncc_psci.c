@@ -373,6 +373,7 @@ void plat_qti_pwr_domain_suspend(const uint8_t *pwr_states)
 		ncc_config_cluster_lpm(STATE_CL4, addr_offset, 1U);
 
 	spin_unlock(&ncc_pm_lock);
+	gicv3_rdistif_set_processor_sleep(plat_my_core_pos(), true);
 
 	/*
 	 * SCMI POWER_STATE_SET(OFF) – informs CPUCP that this core is about
@@ -409,6 +410,7 @@ void plat_qti_pwr_domain_suspend_finish(const uint8_t *pwr_states)
 	plat_local_state_t cpu_state =
 		(plat_local_state_t)pwr_states[QTI_PWR_LVL0];
 
+	gicv3_rdistif_set_processor_sleep(plat_my_core_pos(), false);
 	spin_lock(&ncc_pm_lock);
 
 	/* Clear RVBAR-force so normal execution resumes after warm-boot */
