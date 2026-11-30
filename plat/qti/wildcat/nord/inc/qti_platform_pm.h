@@ -50,6 +50,8 @@
 #define QTI_NORD_LOCAL_STATE_C4	5
 #define QTI_NORD_LOCAL_STATE_CL4	4
 #define QTI_NORD_LOCAL_STATE_CL5	5
+/* SS1 retains CPU context and is selected by the system LPM controller. */
+#define QTI_NORD_LOCAL_STATE_SS1	QTI_LOCAL_STATE_RET
 
 /*
  * This macro defines the deepest retention state possible. A higher state
