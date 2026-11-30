@@ -17,6 +17,10 @@
 #include <plat/common/platform.h>
 #include <services/arm_arch_svc.h>
 
+#if defined(QTI_NORD_LPM)
+#include <platform_def.h>
+#endif
+
 #include "psci_private.h"
 
 /*******************************************************************************
@@ -74,7 +78,6 @@ int psci_cpu_suspend(unsigned int power_state,
 	psci_power_state_t state_info = { {PSCI_LOCAL_STATE_RUN} };
 	plat_local_state_t cpu_pd_state;
 	unsigned int cpu_idx = plat_my_core_pos();
-
 	/* Validate the power_state parameter */
 	rc = psci_validate_power_state(power_state, &state_info);
 	if (rc != PSCI_E_SUCCESS) {
@@ -96,9 +99,13 @@ int psci_cpu_suspend(unsigned int power_state,
 		ERROR("Invalid target power level for suspend operation\n");
 		panic();
 	}
-
-	/* Fast path for local CPU standby, won't interact with higher power levels. */
-	if (is_cpu_standby_req(is_power_down_state, target_pwrlvl)) {
+	/* Fast path for the simple local WFI state. */
+	if (is_cpu_standby_req(is_power_down_state, target_pwrlvl)
+#if defined(QTI_NORD_LPM)
+	    && (state_info.pwr_domain_state[PSCI_CPU_PWR_LVL] ==
+		QTI_LOCAL_STATE_STB)
+#endif
+	   ) {
 		if  (psci_plat_pm_ops->cpu_standby == NULL) {
 			return PSCI_E_INVALID_PARAMS;
 		}

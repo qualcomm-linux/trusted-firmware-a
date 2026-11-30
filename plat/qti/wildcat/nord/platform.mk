@@ -17,6 +17,7 @@ QTI_NCC_CPU		:= 1
 # XBL publishes in socinfo SMEM (e.g. IQ10 SKUs with 17 of 18 cores).
 QTI_CPU_TOPOLOGY_FROM_FUSES	:= 1
 $(eval $(call add_define,QTI_CPU_TOPOLOGY_FROM_FUSES))
+$(eval $(call add_define,QTI_NORD_LPM))
 $(eval $(call add_define,QTI_SAIL_COMM))
 
 # Turn On Separate code & data.

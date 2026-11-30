@@ -187,6 +187,45 @@ uint32_t cpucp_get_cluster_core_power_info(uint64_t mpidr, uint32_t *state)
 }
 
 /*
+ * cpucp_apss_power_state_notify
+ *
+ * Synchronize an APSS LPM transition with CPUCP using the same SCMI
+ * POWER_STATE_SET path as the CPU power operations. Nord's CPUCP ABI encodes
+ * the previous state in bits [23:12] and the current state in bits [11:0].
+ * The cluster-level caller supplies a cluster MPIDR (AFF1/core ID is zero),
+ * matching the downstream qsee_cpu_lpm_sysini() implementation.
+ *
+ * @mpidr           MPIDR identifying the CPUCP power domain
+ * @prev_pwr_state  Previous QTI power state
+ * @pwr_state       Current QTI power state
+ * Returns 0 on success, positive SCMI error code on failure.
+ */
+uint32_t cpucp_apss_power_state_notify(uint64_t mpidr,
+				       uint32_t prev_pwr_state,
+				       uint32_t pwr_state)
+{
+	uint8_t core_id = (uint8_t)((mpidr >> MPIDR_AFF1_SHIFT) &
+				    MPIDR_AFFLVL_MASK);
+	uint8_t cluster_id = (uint8_t)((mpidr >> MPIDR_AFF2_SHIFT) &
+				       MPIDR_AFFLVL_MASK);
+	uint32_t domain_id = NCC_SCMI_DOMAIN_ID(cluster_id, core_id);
+	uint32_t state = (prev_pwr_state << POWER_STATE_PREV_SHFT) | pwr_state;
+	int ret;
+
+	assert(ncc_scmi_ch != NULL);
+
+	ret = scmi_pwr_state_set(ncc_scmi_ch, domain_id, state);
+	if (ret != SCMI_E_SUCCESS) {
+		ERROR("NCC: SCMI LPM notify failed cluster=%u core=%u "
+		      "prev=0x%x state=0x%x ret=%d\n", cluster_id, core_id,
+		      prev_pwr_state, pwr_state, ret);
+		return (uint32_t)(-ret);
+	}
+
+	return 0U;
+}
+
+/*
  * cpuss_pwron_lib_init
  *
  * Initialise the NCC SCMI Power Domain channel.  Must be called once
