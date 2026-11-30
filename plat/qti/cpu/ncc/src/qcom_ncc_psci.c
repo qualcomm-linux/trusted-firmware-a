@@ -24,6 +24,7 @@
 #include <arch_helpers.h>
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -37,6 +38,7 @@
 
 #include <drivers/arm/gicv3.h>
 #include <drivers/qti/qtimer/qtimer_ncc.h>
+#include <drivers/qti/rsc/rsc.h>
 #include <hwm_lock.h>
 #include <lib/spinlock.h>
 #include <ncc_cpu_power.h>
@@ -56,6 +58,8 @@
 #define NCC_STATEID_SYS_C3	(NCC_STATEID_CL5 | (0xC3U << 8U))
 #define NCC_TIMER_UNSET		UINT64_MAX
 #define NCC_IDLE_CL5_INDEX	3U
+#define NCC_IDLE_SS1_INDEX	4U
+#define NCC_IDLE_SYS_C3_INDEX	5U
 
 enum ncc_lpm_state {
 	NCC_LPM_STATE_INVALID,
@@ -521,6 +525,27 @@ static void ncc_cluster_lpm_init(void)
 			      NCC_CLUSTER_LPM_CTRL_DBG_PWRUP_WAKE_CFG +
 			      (4U * cluster_id), 0U);
 	}
+}
+
+static bool ncc_rsc_init(void)
+{
+	rsc_handle apss_rsc = NULL;
+	rsc_result_t ret;
+
+	rsc_driver_init();
+	if (rsc_get_handles("apss", 1U, &apss_rsc) != 1U) {
+		WARN("NCC: APSS RSC instance unavailable; disabling SS1\n");
+		return false;
+	}
+
+	ret = rsc_instance_init(apss_rsc);
+	if (ret != RSC_SUCCESS) {
+		WARN("NCC: APSS RSC sequence setup failed (%u); disabling SS1\n",
+		     (unsigned int)ret);
+		return false;
+	}
+
+	return true;
 }
 
 static void ncc_set_ss1_lpm(bool enable)
@@ -1005,6 +1030,12 @@ int plat_qti_pwr_psci_init(uintptr_t warm_entrypoint)
 
 	/* Enable the Nord cluster sequencer path and NCC secure timer frames. */
 	ncc_cluster_lpm_init();
+	if (!ncc_rsc_init()) {
+		/* Preserve the following system-C3 entry in the terminated table. */
+		ncc_idle_states[NCC_IDLE_SS1_INDEX] =
+			ncc_idle_states[NCC_IDLE_SYS_C3_INDEX];
+		ncc_idle_states[NCC_IDLE_SYS_C3_INDEX] = 0U;
+	}
 	ncc_set_ss1_lpm(false);
 	ret = qti_qtimer_ncc_cl_sleep_timer_init();
 	if (ret == 0) {
