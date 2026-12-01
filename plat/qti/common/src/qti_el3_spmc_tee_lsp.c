@@ -46,6 +46,9 @@
 #if defined(QTI_TME_FFA_HANDLER)
 #include "tme_ffa_handler.h"
 #endif
+#if defined(QTI_XPU_FFA_HANDLER)
+#include "qti_xpu_ffa_handler.h"
+#endif
 
 /*
  * UUID of the LSP as four 32-bit words:
@@ -82,11 +85,14 @@ struct lsp_service {
 
 /*
  * lsp_services array maps the UUID of TF-A services to the service handlers.
- * The TME service is only there if QTI_TME_FFA_HANDLER is 1.
+ * Services are conditionally compiled via QTI_TME_FFA_HANDLER / QTI_XPU_FFA_HANDLER.
  */
 static const struct lsp_service lsp_services[] = {
 #if defined(QTI_TME_FFA_HANDLER)
 	{ TME_FFA_UUID_X2, TME_FFA_UUID_X3, tme_ffa_handler },
+#endif
+#if defined(QTI_XPU_FFA_HANDLER)
+	{ XPU_FFA_UUID_X2, XPU_FFA_UUID_X3, xpu_ffa_handler },
 #endif
 };
 
