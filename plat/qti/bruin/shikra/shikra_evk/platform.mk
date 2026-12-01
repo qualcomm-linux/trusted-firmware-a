@@ -132,6 +132,16 @@ endif
 BL31_SOURCES	+=	$(PLAT_PATH)/common/src/qti_el3_spmc_tee_lsp.c
 endif
 
+QTI_XPU_FFA_HANDLER	?=	$(if $(filter 1,${QTI_TEE_LSP}),1,0)
+$(eval $(call assert_boolean,QTI_XPU_FFA_HANDLER))
+$(eval $(call add_define,QTI_XPU_FFA_HANDLER))
+ifeq (${QTI_XPU_FFA_HANDLER},1)
+ifneq (${QTI_TEE_LSP},1)
+$(error QTI_XPU_FFA_HANDLER=1 requires QTI_TEE_LSP=1)
+endif
+BL31_SOURCES	+=	$(PLAT_PATH)/common/src/qti_xpu_ffa_handler.c
+endif
+
 include drivers/qti/smem/smem.mk
 include drivers/qti/chipinfo/chipinfo.mk
 include drivers/qti/clock/clock.mk
