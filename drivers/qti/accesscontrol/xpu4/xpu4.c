@@ -636,10 +636,10 @@ int xpu_can_write(uintptr_t addr, bool *can_write)
 /*
  * Enable APPS non-secure permission enforcement on every relevant instance.
  *
- * Two passes, as downstream: the configured instances, then the instances named
- * by the dynamic protected ranges. The second pass matters because an instance
- * can appear only as a protected range and never in the configuration array,
- * and it still needs APNSPE set.
+ * Two passes: the configured instances, then the instances named by the dynamic
+ * protected ranges. The second pass matters because an instance can appear only
+ * as a protected range and never in the configuration array, and it still needs
+ * APNSPE set.
  */
 static enum xpu4_status xpu4_set_xpu_apnspe(const struct ac_xpu_cfg *cfg,
 					    uint32_t count)
@@ -804,9 +804,9 @@ void xpu_do_static_config(void)
 	xpu4_find_ddr_xpu(cfg, count);
 
 	/*
-	 * Bring up the HAL before the policy is applied, in the same order as
-	 * downstream: enable permission enforcement, then rebuild the shadow
-	 * permission cache from whatever is already programmed.
+	 * Bring up the HAL before the policy is applied: enable permission
+	 * enforcement, then rebuild the shadow permission cache from whatever
+	 * is already programmed.
 	 */
 	rc = xpu4_set_xpu_apnspe(cfg, count);
 	if (rc != XPU4_OK) {
@@ -875,4 +875,24 @@ int xpu_mem_assign(enum device_type device, enum domain_type domain,
 	}
 
 	return (rc == XPU4_OK) ? 0 : -1;
+}
+
+int xpu_vm_to_device(uint32_t vm_id)
+{
+	/* XPU4 uses a single DDR XPU; no per-device master-side MPU lookup. */
+	(void)vm_id;
+	return -1;
+}
+
+int xpu_assign_ddr_regions(const qti_accesscontrol_mem_t *mem_regions,
+			    uint32_t count, enum domain_type domain,
+			    uint32_t perm_r, uint32_t perm_w)
+{
+	/* XPU4 DDR is handled by xpu_mem_assign(); nothing to do here. */
+	(void)mem_regions;
+	(void)count;
+	(void)domain;
+	(void)perm_r;
+	(void)perm_w;
+	return 0;
 }

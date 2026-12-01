@@ -279,7 +279,7 @@ void xpu3_hal_set_mpu_dynamic_permissions(struct xpu_instance *xpu,
 	struct rg_mpu_cfg *rg = xpu->rg.mpu;
 	uintptr_t base = xpu->xpu_base_addr;
 	uintptr_t racr, racw;
-	uintptr_t cr1, cr3;
+	uintptr_t cr0, cr1, cr2, cr3;
 	uint32_t tmp;
 
 	if (xpu3_hal_get_xpu_type(xpu) != XPU_TYPE_MPU) {
@@ -297,9 +297,20 @@ void xpu3_hal_set_mpu_dynamic_permissions(struct xpu_instance *xpu,
 
 		cr1 = base + XPU3_RGN_CR1_OFFSET(rg->index);
 		cr3 = base + XPU3_RGN_CR3_OFFSET(rg->index);
+		cr0 = base + XPU3_RGN_CR0_OFFSET(rg->index);
+		cr2 = base + XPU3_RGN_CR2_OFFSET(rg->index);
 
 		mmio_write_32(cr1, perm_r);
 		mmio_write_32(cr3, perm_w);
+
+		/*
+		 * Writing GCR0.RG_SEC_APPS=1 (done by set_region_ownership)
+		 * causes the hardware to auto-set CR0 and CR2. Explicitly
+		 * write them here to override: set to 1 only when secure APPS
+		 * is actually in the permission mask, 0 otherwise.
+		 */
+		mmio_write_32(cr0, (perm_r & BIT(XPU_DOMAIN_SEC_SHIFT)) ? 1U : 0U);
+		mmio_write_32(cr2, (perm_w & BIT(XPU_DOMAIN_SEC_SHIFT)) ? 1U : 0U);
 
 		if (!vmid_supported(xpu)) {
 			continue;

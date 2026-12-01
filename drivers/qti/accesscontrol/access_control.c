@@ -14,20 +14,7 @@
 #include <vmidmt.h>
 #include <xpu_common.h>
 
-#define AC_PERM_X 0x1
-#define AC_PERM_W 0x2
-#define AC_PERM_R 0x4
-
 static spinlock_t mem_assign_lock;
-
-enum virtual_machine_id {
-	AC_VM_NONE = 0,
-	AC_VM_HLOS = 3,
-	AC_VM_MSS_MSA = 15,
-	AC_VM_MSS_NAV = 43,
-	AC_VM_LAST = 44,
-	AC_VM_MAX = 0x7FFFFFFF,
-};
 
 enum ac_error {
 	AC_SUCCESS = 0,
@@ -150,8 +137,10 @@ process_sources(const uint32_t *src_vm_list, uint32_t src_vm_count,
 
 	for (src_index = 0U; src_index < src_vm_count; src_index++, src_vm++) {
 		uint32_t src_vm_id = *src_vm;
+		int dev;
 
-		if (src_vm_id != AC_VM_MSS_MSA && src_vm_id != AC_VM_MSS_NAV)
+		/* Skip VMs with no perm mapping for this XPU revision */
+		if (vm_to_perm_mask(src_vm_id) == 0U)
 			continue;
 
 		/* Check if same VM appears as destination */
@@ -175,12 +164,9 @@ process_sources(const uint32_t *src_vm_list, uint32_t src_vm_count,
 			continue;
 		}
 
-		if (src_vm_id == AC_VM_MSS_MSA)
-			*device = DEVICE_MODEM;
-		else if (src_vm_id == AC_VM_MSS_NAV)
-			*device = DEVICE_MSS_NAV;
-		else
-			return AC_ERR_XPU_TYPE_NOT_SUPPORTED;
+		dev = xpu_vm_to_device(src_vm_id);
+		if (dev >= 0)
+			*device = (enum device_type)dev;
 
 		*domain = APPS_NS_DOMAIN;
 	}
@@ -204,10 +190,14 @@ process_destinations(const uint32_t *src_vm_list, uint32_t src_vm_count,
 	dst_vm = dst_vm_list;
 
 	for (dst_index = 0U; dst_index < dst_vm_count; dst_index++, dst_vm++) {
-		uint32_t dst_vm_id = dst_vm->dst_vm;
+		uint32_t dst_vm_id  = dst_vm->dst_vm;
 		uint32_t dst_vm_perm = dst_vm->dst_vm_perm;
+		uint32_t perm_mask;
+		int dev;
 
-		if (dst_vm_id != AC_VM_MSS_MSA && dst_vm_id != AC_VM_MSS_NAV)
+		/* Skip VMs with no perm mapping for this XPU revision */
+		perm_mask = vm_to_perm_mask(dst_vm_id);
+		if (perm_mask == 0U)
 			continue;
 
 		/* Check if same VM exists in source list */
@@ -226,22 +216,22 @@ process_destinations(const uint32_t *src_vm_list, uint32_t src_vm_count,
 			continue;
 		}
 
-		if (dst_vm_id == AC_VM_MSS_MSA)
-			*device = DEVICE_MODEM;
-		else if (dst_vm_id == AC_VM_MSS_NAV)
-			*device = DEVICE_MSS_NAV;
-		else
-			return AC_ERR_XPU_TYPE_NOT_SUPPORTED;
+		dev = xpu_vm_to_device(dst_vm_id);
+		if (dev >= 0)
+			*device = (enum device_type)dev;
+		/* NOTE: *device holds the last device found. For multiple
+		 * subsystem VMs the caller (mem_assign) iterates the dst list
+		 * again to program each device individually - see mem_assign(). */
 
-		/* Permissions */
 		if ((dst_vm_perm & AC_PERM_W) != 0U)
-			*write_perm_domain = MSA_DOMAIN;
+			*write_perm_domain |= perm_mask;
 
 		if ((dst_vm_perm & AC_PERM_R) != 0U)
-			*read_perm_domain = MSA_DOMAIN;
+			*read_perm_domain  |= perm_mask;
 
-		/* Modem keeps secure RG ownership permanently */
-		*domain = APPS_S_DOMAIN;
+		/* Subsystem VMs with an MS-MPU keep secure RG ownership */
+		if (dev >= 0)
+			*domain = APPS_S_DOMAIN;
 	}
 
 	return AC_SUCCESS;
@@ -267,13 +257,8 @@ static enum ac_error assign_regions(const qti_accesscontrol_mem_t *mem_regions,
 		rc = xpu_mem_assign(device, domain, region_base, region_end,
 				    read_perm_domain, write_perm_domain);
 		if (rc != 0) {
-			/*
-			 * A failed assignment leaves the XPU policy in an
-			 * indeterminate state, so this is not recoverable.
-			 */
 			ERROR("Access control fatal (%x)\n",
 			      AC_ERR_MPU_UPDATE_LOCK_MEMORY_FAILED);
-
 			for (;;) {
 				wfi();
 			}
@@ -294,6 +279,8 @@ static uint64_t mem_assign(const qti_accesscontrol_mem_t *mem_regions,
 	uint32_t read_perm_domain = NO_DOMAIN;
 	enum domain_type domain = NO_DOMAIN;
 	enum device_type device = 0;
+	bool any_device_programmed = false;
+	uint32_t i;
 
 	spin_lock(&mem_assign_lock);
 
@@ -308,6 +295,72 @@ static uint64_t mem_assign(const qti_accesscontrol_mem_t *mem_regions,
 	if (result != AC_SUCCESS)
 		goto out;
 
+	/*
+	 * Release each source subsystem device's master-side MPU independently.
+	 * Multiple source VMs can map to different devices (e.g. DEVICE_MODEM
+	 * and DEVICE_MSS_NAV for a reverse assignment), so each needs its own
+	 * assign_regions() call with APPS_NS_DOMAIN to trigger RG release.
+	 */
+	for (i = 0U; i < src_vm_count; i++) {
+		int dev = xpu_vm_to_device(src_vm_list[i]);
+
+		if (dev < 0)
+			continue;
+		result = assign_regions(mem_regions, mem_region_count,
+					(enum device_type)dev, APPS_NS_DOMAIN,
+					NO_DOMAIN, NO_DOMAIN);
+		if (result != AC_SUCCESS)
+			goto out;
+		any_device_programmed = true;
+	}
+
+	/*
+	 * Lock each destination subsystem device's master-side MPU with its
+	 * own per-VM permissions (not the accumulated value which mixes all VMs).
+	 */
+	for (i = 0U; i < dst_vm_count; i++) {
+		uint32_t dst_vm_id   = dst_vm_list[i].dst_vm;
+		uint32_t dst_vm_perm = dst_vm_list[i].dst_vm_perm;
+		uint32_t perm_mask   = vm_to_perm_mask(dst_vm_id);
+		uint32_t dev_read    = NO_DOMAIN;
+		uint32_t dev_write   = NO_DOMAIN;
+		int dev;
+
+		dev = xpu_vm_to_device(dst_vm_id);
+		if (dev < 0)
+			continue;
+
+		if ((dst_vm_perm & AC_PERM_R) != 0U)
+			dev_read = perm_mask;
+		if ((dst_vm_perm & AC_PERM_W) != 0U)
+			dev_write = perm_mask;
+
+		result = assign_regions(mem_regions, mem_region_count,
+					(enum device_type)dev, APPS_S_DOMAIN,
+					dev_read, dev_write);
+		if (result != AC_SUCCESS)
+			goto out;
+		any_device_programmed = true;
+	}
+
+	/*
+	 * Program the DDR slave-side XPU exactly once after all MS-MPU work.
+	 * xpu_assign_ddr_regions() is a no-op on XPU4 (DDR handled by
+	 * xpu_mem_assign() on that revision).
+	 */
+	if (any_device_programmed) {
+		result = (enum ac_error)xpu_assign_ddr_regions(
+					mem_regions, mem_region_count,
+					domain, read_perm_domain,
+					write_perm_domain);
+		if (result != AC_SUCCESS)
+			goto out;
+		goto out;
+	}
+
+	/*
+	 * No subsystem device found -- HLOS/TZ DDR-only path.
+	 */
 	result = assign_regions(mem_regions, mem_region_count, device, domain,
 				read_perm_domain, write_perm_domain);
 	if (result != AC_SUCCESS)

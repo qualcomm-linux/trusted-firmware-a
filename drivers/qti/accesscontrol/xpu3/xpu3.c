@@ -26,6 +26,25 @@
 /* Address stored in a resource group that is free for dynamic assignment. */
 #define XPU_INVALID_ADDR 0xffffffffUL
 
+/* Platform-specific count of dynamic DDR MPU partitions. Defined by
+ * NUM_DDR_MPU_PARTITIONS in cfg/${CHIPSET}/xpu_target_info.h for targets
+ * that support DDR dynamic allocation; defaults to 0 otherwise. */
+#ifdef NUM_DDR_MPU_PARTITIONS
+const uint16_t msm_ddr_prtn_cnt = NUM_DDR_MPU_PARTITIONS;
+#else
+const uint16_t msm_ddr_prtn_cnt = 0U;
+#endif
+
+/*
+ * DDR XPU type IDs. Broadcast MPU is preferred, it programs all LLCC slices
+ * atomically. Individual BIMC slices are used only if broadcast is absent.
+ */
+static const uint8_t ddr_xpu_types[] = {
+	(uint8_t)XPU_TYPE_LLCC_BROADCAST_MPU,
+	(uint8_t)XPU_TYPE_BIMC_MPU0,
+	(uint8_t)XPU_TYPE_BIMC_MPU1,
+};
+
 static void xpu_lock_down_assets(void)
 {
 	struct xpu_instance *xpus = msm_xpu_cfg;
@@ -248,5 +267,86 @@ int xpu_mem_assign(enum device_type device, enum domain_type domain,
 		break;
 	}
 
+	return 0;
+}
+
+static bool is_ddr_xpu_type(uint8_t xpu_id)
+{
+	size_t i;
+
+	for (i = 0U; i < ARRAY_SIZE(ddr_xpu_types); i++) {
+		if (ddr_xpu_types[i] == (uint8_t)xpu_id)
+			return true;
+	}
+	return false;
+}
+
+int xpu3_ddr_assign(enum domain_type domain,
+		    uintptr_t start, uintptr_t end,
+		    uint32_t perm_r, uint32_t perm_w)
+{
+	struct xpu_instance *xpu = msm_xpu_cfg;
+	bool broadcast_found = false;
+	uint32_t i;
+	int ret = 0;
+
+	if (msm_ddr_prtn_cnt == 0U)
+		return 0;
+
+	/* First pass: use broadcast MPU if present */
+	for (i = 0U; i < msm_xpu_cfg_count; i++, xpu++) {
+		if (xpu->xpu_id != XPU_TYPE_LLCC_BROADCAST_MPU)
+			continue;
+		ret = update_master_side_mpu(xpu, msm_ddr_prtn_cnt,
+					     domain, start, end, perm_r, perm_w);
+		if (ret != 0)
+			return ret;
+		broadcast_found = true;
+	}
+	if (broadcast_found)
+		return 0;
+
+	/* Second pass: individual BIMC/LLCC slices */
+	xpu = msm_xpu_cfg;
+	for (i = 0U; i < msm_xpu_cfg_count; i++, xpu++) {
+		if (!is_ddr_xpu_type((uint8_t)xpu->xpu_id))
+			continue;
+		ret = update_master_side_mpu(xpu, msm_ddr_prtn_cnt,
+					     domain, start, end, perm_r, perm_w);
+		if (ret != 0)
+			return ret;
+	}
+	return 0;
+}
+
+int xpu_vm_to_device(uint32_t vm_id)
+{
+	switch (vm_id) {
+	case AC_VM_MSS_MSA: return (int)DEVICE_MODEM;
+	case AC_VM_MSS_NAV: return (int)DEVICE_MSS_NAV;
+	default:            return -1;
+	}
+}
+
+int xpu_assign_ddr_regions(const qti_accesscontrol_mem_t *mem_regions,
+			    uint32_t count, enum domain_type domain,
+			    uint32_t perm_r, uint32_t perm_w)
+{
+	const qti_accesscontrol_mem_t *region = mem_regions;
+	uint32_t i;
+
+	for (i = 0U; i < count; i++, region++) {
+		uintptr_t base = region->mem_addr;
+		uintptr_t end  = base + region->mem_size;
+		int rc;
+
+		rc = xpu3_ddr_assign(domain, base, end, perm_r, perm_w);
+		if (rc != 0) {
+			ERROR("Access control DDR fatal\n");
+			for (;;) {
+				wfi();
+			}
+		}
+	}
 	return 0;
 }
