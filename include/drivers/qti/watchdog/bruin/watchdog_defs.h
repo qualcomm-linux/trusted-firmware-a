@@ -7,9 +7,10 @@
 #ifndef WATCHDOG_DEFS_H
 #define WATCHDOG_DEFS_H
 
-#include "shikra_def.h"
+#include <lib/utils_def.h>
 
 #define WDOG_BARK_INT_ID		(0x132)
+#define WDOG_NSEC_BITE_INT_ID		(0x21)
 
 #define WDOG_REG_BASE			0x04407000
 #define WDOG_RESET_ADDR			(WDOG_REG_BASE + 0x0)
