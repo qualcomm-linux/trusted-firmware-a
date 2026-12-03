@@ -37,6 +37,7 @@ ifeq ($(QTI_ICB_NOCERR_ENABLED),1)
 $(eval $(call add_define,QTI_ICB_NOCERR_ENABLED))
 
 BL31_SOURCES    +=      $(ICB_BASE)/noc_error.c                         \
+                        $(ICB_BASE)/noc_hw_type.c                       \
                         $(ICB_BASE)/$(CHIPSET)/noc_error_data.c         \
                         $(ICB_BASE)/$(CHIPSET)/noc_error_oem_data.c     \
                         $(ICB_BASE)/$(CHIPSET)/noc_error_target.c
@@ -62,16 +63,22 @@ endif
 # qti_icbuarb_init() / icbuarb_create_client() / icbuarb_issue_request()
 # from qti_noc_error_init_target(). Each chipset directory under
 # drivers/qti/icb/<CHIPSET>/ must provide:
-#   - icbuarb_target.c      (defines icbuarb_target_get_info() and
-#                            icbuarb_target_init())
 #   - u_data.c              (defines the ICB topology: masters, slaves,
-#                            routes and BCM hw nodes)
+#                            routes and BCM hw nodes, and
+#                            icbuarb_target_get_info())
+#   - icbuarb_target.c      (defines icbuarb_target_init()), only if the
+#                            chipset needs target-specific initialisation;
+#                            otherwise the common no-op default is used
 #
 ifeq ($(QTI_ICB_UARB_ENABLED),1)
 $(eval $(call add_define,QTI_ICB_UARB_ENABLED))
 
+ICB_UARB_TARGET := $(if $(wildcard $(ICB_BASE)/$(CHIPSET)/icbuarb_target.c),\
+                        $(ICB_BASE)/$(CHIPSET)/icbuarb_target.c,\
+                        $(ICB_BASE)/icbuarb_target_default.c)
+
 BL31_SOURCES    +=      $(ICB_BASE)/icbuarb.c                           \
-                        $(ICB_BASE)/$(CHIPSET)/icbuarb_target.c         \
+                        $(ICB_UARB_TARGET)                              \
                         $(ICB_BASE)/$(CHIPSET)/u_data.c
 
 ifeq ($(ICB_NOC_BCM_VOTE),1)

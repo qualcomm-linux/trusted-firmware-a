@@ -288,6 +288,18 @@ include drivers/qti/mbox/mbox.mk
 
 BL31_SOURCES		+=	$(QTI_PLAT_PATH)/common/src/qti_mbox_plat.c
 
+include drivers/qti/cmd_db/cmd_db.mk
+include drivers/qti/rpmh/rpmh.mk
+
+# NoC bus-rail BCM voting dependency (ICB micro-arbiter) for programming
+# the NoC error registers.
+ICB_NOC_BCM_VOTE	:=	1
+QTI_ICB_NOCERR_ENABLED	:=	1
+QTI_ICB_CONFIG_ENABLED	:=	1
+QTI_ICB_UARB_ENABLED	:=	1
+include drivers/qti/icb/icb.mk
+include drivers/qti/coreinit/coreinit.mk
+
 include $(QTI_PLAT_PATH)/common/wildcat_common.mk
 
 include drivers/qti/watchdog/watchdog.mk
