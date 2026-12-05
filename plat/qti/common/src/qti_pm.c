@@ -27,6 +27,12 @@
 					  (PLAT_MAX_PWR_LVL + 1)))
 #endif
 
+#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+/* HLOS supplies the topology power level in bits [25:24] with StateID. */
+#define QTI_TOPOLOGY_PWR_LVL_SHIFT	24U
+#define QTI_TOPOLOGY_PWR_LVL_MASK	(0x3U << QTI_TOPOLOGY_PWR_LVL_SHIFT)
+#endif
+
 
 #pragma weak plat_qti_set_cpupwrctlr_val
 
@@ -48,8 +54,20 @@ int qti_validate_power_state(unsigned int power_state,
 	unsigned int state_id;
 	int i;
 	const unsigned int *idle_states = plat_qti_pm_idle_states();
+#if PSCI_OS_INIT_MODE
+	unsigned int state_to_match = power_state;
+#endif
+#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+	unsigned int topology_pwr_lvl, target_pwr_lvl;
+#endif
 
 	assert(req_state);
+
+#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+	topology_pwr_lvl = (power_state & QTI_TOPOLOGY_PWR_LVL_MASK) >>
+			   QTI_TOPOLOGY_PWR_LVL_SHIFT;
+	state_to_match &= ~QTI_TOPOLOGY_PWR_LVL_MASK;
+#endif
 
 	/*
 	 *  Currently we are using a linear search for finding the matching
@@ -58,7 +76,7 @@ int qti_validate_power_state(unsigned int power_state,
 	 */
 	for (i = 0; !!idle_states[i]; i++) {
 #if PSCI_OS_INIT_MODE
-		if ((power_state & ~QTI_LAST_AT_PLVL_MASK) ==
+		if ((state_to_match & ~QTI_LAST_AT_PLVL_MASK) ==
 		    idle_states[i])
 #else
 		if (power_state == idle_states[i])
@@ -72,6 +90,9 @@ int qti_validate_power_state(unsigned int power_state,
 
 	i = 0;
 	state_id = psci_get_pstate_id(power_state);
+#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+	state_id &= ~QTI_TOPOLOGY_PWR_LVL_MASK;
+#endif
 
 	/* Parse the State ID and populate the state info parameter */
 	for (i = QTI_PWR_LVL0; i <= PLAT_MAX_PWR_LVL; i++) {
@@ -81,6 +102,27 @@ int qti_validate_power_state(unsigned int power_state,
 	}
 #if PSCI_OS_INIT_MODE
 	req_state->last_at_pwrlvl = state_id & QTI_LOCAL_PSTATE_MASK;
+#endif
+
+#if PSCI_EXTENDED_STATE_ID && PSCI_OS_INIT_MODE
+	/*
+	 * Validate HLOS's optional topology level against the highest non-RUN
+	 * state in the composite StateID. Zero retains compatibility with
+	 * callers that omit the topology-level field.
+	 */
+	target_pwr_lvl = PSCI_INVALID_PWR_LVL;
+	for (i = (int)PLAT_MAX_PWR_LVL; i >= (int)PSCI_CPU_PWR_LVL; i--) {
+		if (req_state->pwr_domain_state[i] != PSCI_LOCAL_STATE_RUN) {
+			target_pwr_lvl = (unsigned int)i;
+			break;
+		}
+	}
+
+	if ((topology_pwr_lvl > PLAT_MAX_PWR_LVL) ||
+	    ((topology_pwr_lvl != 0U) &&
+	     (topology_pwr_lvl != target_pwr_lvl))) {
+		return PSCI_E_INVALID_PARAMS;
+	}
 #endif
 
 	return PSCI_E_SUCCESS;
