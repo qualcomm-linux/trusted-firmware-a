@@ -44,12 +44,19 @@
  * @max_items:  Maximum item index the driver will accept (exclusive upper
  *              bound for the @item argument to qti_smem_lookup()).
  * @smem_size:  Total size of the SMEM region in bytes.
- *
+ * @hosts:      ordered host list for Multi-Host bitmap
+ *              resolution.  hosts[N] corresponds to bit N in the TOC
+ *              hosts_bitmap.  Must remain valid for the lifetime of the
+ *              driver.  Set to NULL when no host list is available.
+ * @num_hosts:  number of entries in @hosts (must be <= 64).
+ *              0 if unavailable.
  */
 struct qti_smem_plat_info {
 	uint16_t local_host;
 	uint16_t max_items;
-	size_t smem_size;
+	size_t   smem_size;
+	const uint16_t *hosts;
+	uint16_t        num_hosts;
 };
 
 /* -----------------------------------------------------------------------

@@ -162,6 +162,11 @@ struct qti_smem_toc_header {
  * Entries follow the qti_smem_toc_header immediately in memory.
  * host0 and host1 use uint16_t to match the SMEM wire format.
  * The ABI layout must remain stable.
+ *
+ * hosts_bitmap: 64-bit membership bitmap for Multi-Host partitions.
+ *   Bit N is set when the host at index N in the platform host-list is
+ *   a member of this partition.  Zero for non-Multi-Host entries.
+ *   Stored as two consecutive uint32_t words (little-endian).
  */
 struct qti_smem_toc_entry {
 	uint32_t offset; /* byte offset of partition from SMEM base  */
@@ -170,7 +175,8 @@ struct qti_smem_toc_entry {
 	uint16_t host0; /* first host identifier (wire uint16)      */
 	uint16_t host1; /* second host identifier (wire uint16)     */
 	uint32_t size_cacheline; /* cached-item alignment (0 = default)      */
-	uint32_t reserved[3]; /* reserved; not validated                  */
+	uint32_t hosts_bitmap[2]; /* Multi-Host membership bitmap (64-bit)    */
+	uint32_t reserved[1]; /* reserved; not validated                  */
 	uint32_t exclusion_sizes[4]; /* per-host exclusion region sizes          */
 } __packed;
 
@@ -184,6 +190,10 @@ struct qti_smem_toc_entry {
  *   Grows upward from sizeof(partition_header).
  * offset_free_cached: start of the allocated cached (downward) region.
  *   Grows downward from partition size.
+ *
+ * hosts_bitmap: 64-bit membership bitmap for Multi-Host partitions.
+ *   Mirrors the TOC entry hosts_bitmap for the same partition.
+ *   Zero for non-Multi-Host partitions.
  */
 struct qti_smem_partition_header {
 	uint32_t magic; /* must equal QTI_SMEM_PART_MAGIC      */
@@ -192,7 +202,8 @@ struct qti_smem_partition_header {
 	uint32_t size; /* total partition size in bytes        */
 	uint32_t offset_free_uncached; /* end of allocated uncached region     */
 	uint32_t offset_free_cached; /* start of allocated cached region     */
-	uint32_t reserved[3]; /* reserved; not validated              */
+	uint32_t hosts_bitmap[2]; /* Multi-Host membership bitmap (64-bit)*/
+	uint32_t reserved[1]; /* reserved; not validated              */
 } __packed;
 
 /*
@@ -204,6 +215,11 @@ struct qti_smem_partition_header {
  * Data address:  ptr + sizeof(header) + padding_header
  * Data size:     size - padding_data
  * Next header:   ptr + sizeof(header) + padding_header + size
+ *
+ * host0/host1: Multi-Host item identity.  In a Multi-Host partition, these
+ *   fields identify the logical host pair that owns this item, allowing
+ *   items from different host pairs to coexist in the same physical
+ *   partition.  Zero for items in non-Multi-Host partitions.
  */
 struct qti_smem_item_header {
 	uint16_t canary; /* must equal QTI_SMEM_ITEM_CANARY (0xa5a5) */
@@ -211,7 +227,8 @@ struct qti_smem_item_header {
 	uint32_t size; /* total rounded size including padding_data  */
 	uint16_t padding_data; /* unused bytes at end of data region         */
 	uint16_t padding_header; /* alignment gap between header and data      */
-	uint32_t reserved; /* reserved; not validated                    */
+	uint16_t host0; /* first host (Multi-Host item identity)      */
+	uint16_t host1; /* second host (Multi-Host item identity)     */
 } __packed;
 
 /* Compile-time size assertions - catch layout regressions immediately. */
@@ -244,6 +261,16 @@ struct qti_smem_info {
 	uint32_t num_toc_entries; /* validated TOC entry count          */
 	uint32_t common_part_offset; /* common partition offset            */
 	uint32_t common_part_size; /* common partition size              */
+	/*
+	 * Host list from the platform for Multi-Host bitmap resolution.
+	 * hosts[N] is the host identifier at bit index N in the TOC
+	 * hosts_bitmap.  Pointer is platform-owned; must remain valid for
+	 * the lifetime of the driver.  NULL when no host-list is available.
+	 * smem_multihost_host_to_bit() returns -ENOENT when hosts is NULL,
+	 * so MULTIHOST partitions are never matched in that case.
+	 */
+	const uint16_t *hosts;
+	uint16_t        num_hosts;
 };
 
 #endif /* SMEM_INTERNAL_H */
