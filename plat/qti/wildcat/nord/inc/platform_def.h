@@ -87,6 +87,10 @@
 #define QTI_DEVICE_BASE 0x100000
 #define QTI_DEVICE_SIZE (0x80000000 - QTI_DEVICE_BASE)
 
+/* APSS and AOSS register bases used by the PDC driver. */
+#define QTI_APSS_HM_BASE U(0x17000000)
+#define QTI_AOSS_BASE U(0x0B000000)
+
 /*----------------------------------------------------------------------------*/
 /* Devices for re-mapping as read-only (QTI_DEVICE cover all as RW) */
 /*----------------------------------------------------------------------------*/
