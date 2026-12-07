@@ -81,6 +81,9 @@
 uint32_t cpucp_cluster_core_power_on(uint64_t mpidr);
 uint32_t cpucp_cluster_core_power_off(uint64_t mpidr);
 uint32_t cpucp_get_cluster_core_power_info(uint64_t mpidr, uint32_t *state);
+uint32_t cpucp_apss_power_state_notify(uint64_t mpidr,
+				       uint32_t prev_pwr_state,
+				       uint32_t pwr_state);
 void cpuss_pwron_lib_init(void);
 
 #endif /* NCC_CPU_POWER_H */
