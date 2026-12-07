@@ -193,6 +193,14 @@
 #define SPMI_ARB_OWNER_EE	0U
 
 /*----------------------------------------------------------------------------*/
+/* PCIe link configuration                                                    */
+/*----------------------------------------------------------------------------*/
+#define QTI_TCSR_PCIE_LINK_CONFIG_MODE_REG	U(0x01FD1050)
+
+/* Port topology: 0 x16, 1 x8+x8, 2 x8+x4+x4, 3 x8+x4+x2+x2 */
+#define QTI_PCIE_LINK_CONFIG_MODE_X8_X4_X2_X2	U(3)
+
+/*----------------------------------------------------------------------------*/
 /* Nord MD to SAIL communication registers and values                          */
 /*----------------------------------------------------------------------------*/
 #define QTI_TCSR_MAIN2SAIL_GP_NONSEC_STATUS7_REG	U(0x01F7A028)
