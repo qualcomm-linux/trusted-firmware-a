@@ -54,4 +54,6 @@ uint32_t plat_qti_logical_cpu_num_to_mpidr(uint32_t cpu_num);
 bool plat_qti_is_core_disabled(unsigned int core_pos);
 #endif
 
+void plat_qti_pcie_link_config(void);
+
 #endif /* WILDCAT_PLAT_H */

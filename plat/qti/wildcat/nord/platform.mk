@@ -257,6 +257,7 @@ BL31_SOURCES		+=	${QTI_BL31_SOURCES}				\
 XPU_VERSION		:= 4
 include drivers/qti/accesscontrol/access_control.mk
 BL31_SOURCES		+=	$(QTI_PLAT_PATH)/${CHIPSET}/src/plat_ac_cfg.c
+BL31_SOURCES		+=	$(QTI_PLAT_PATH)/${CHIPSET}/src/plat_pcie_cfg.c
 BL31_SOURCES += drivers/qti/qtimer/qtimer.c \
 			drivers/qti/qtimer/qtimer_ncc.c \
 			$(PLAT_QTI_ROOT)/common/src/qti_qtimer_platform.c
