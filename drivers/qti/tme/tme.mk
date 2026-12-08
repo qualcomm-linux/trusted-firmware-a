@@ -14,6 +14,13 @@ BL31_SOURCES	+=	${TME_DRIVER_PATH}/tmecom/src/tmecom.c			\
 			${TME_DRIVER_PATH}/tmecom/src/tmecom_crc.c		\
 			${TME_DRIVER_PATH}/tmeintf/tme_passthrough.c
 
+# TME FF-A handler: the TME service of the LSP that the Secure OS reaches over
+# FF-A.
+ifeq (${QTI_TME_FFA_HANDLER},1)
+BL31_SOURCES	+=	${TME_DRIVER_PATH}/tme_ffa_handler/tme_ffa_handler.c
+PLAT_INCLUDES	+=	-I${TME_DRIVER_PATH}/tme_ffa_handler
+endif
+
 # include/drivers/qti provides qti_mbox.h.
 PLAT_INCLUDES	+=	-I${TME_DRIVER_PATH}/tmecom/inc				\
 			-I${TME_DRIVER_PATH}/tmeintf				\

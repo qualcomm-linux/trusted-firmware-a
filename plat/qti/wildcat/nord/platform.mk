@@ -271,6 +271,12 @@ QTI_WDOG_DEFS := nord
 QTI_WDOG_VARIANT ?= windowed
 QTI_WDOG_PLATFORM_SRC := $(QTI_PLAT_PATH)/common/src/qti_watchdog_platform.c
 
+# TME service of the QTI TEE LSP: forwards the requests of OP-TEE to the TME.
+# It needs QTI_TEE_LSP and the TME driver.
+QTI_TME_FFA_HANDLER	?=	$(if $(filter 1,${QTI_TEE_LSP}),1,0)
+$(eval $(call assert_boolean,QTI_TME_FFA_HANDLER))
+$(eval $(call add_define,QTI_TME_FFA_HANDLER))
+
 # Tmecom
 include drivers/qti/tme/tme.mk
 
