@@ -271,6 +271,14 @@ QTI_WDOG_DEFS := nord
 QTI_WDOG_VARIANT ?= windowed
 QTI_WDOG_PLATFORM_SRC := $(QTI_PLAT_PATH)/common/src/qti_watchdog_platform.c
 
+# Mailbox
+QTI_MBOX		:=	1
+QTI_MBOX_QMP		:=	1
+
+include drivers/qti/mbox/mbox.mk
+
+BL31_SOURCES		+=	$(QTI_PLAT_PATH)/common/src/qti_mbox_plat.c
+
 include $(QTI_PLAT_PATH)/common/wildcat_common.mk
 
 include drivers/qti/watchdog/watchdog.mk
