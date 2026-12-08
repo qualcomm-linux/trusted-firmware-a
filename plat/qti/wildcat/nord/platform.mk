@@ -271,6 +271,9 @@ QTI_WDOG_DEFS := nord
 QTI_WDOG_VARIANT ?= windowed
 QTI_WDOG_PLATFORM_SRC := $(QTI_PLAT_PATH)/common/src/qti_watchdog_platform.c
 
+# Tmecom
+include drivers/qti/tme/tme.mk
+
 include $(QTI_PLAT_PATH)/common/wildcat_common.mk
 
 include drivers/qti/watchdog/watchdog.mk
