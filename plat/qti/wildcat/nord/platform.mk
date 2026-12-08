@@ -273,6 +273,14 @@ QTI_WDOG_PLATFORM_SRC := $(QTI_PLAT_PATH)/common/src/qti_watchdog_platform.c
 
 # Tmecom
 include drivers/qti/tme/tme.mk
+=======
+# Mailbox
+QTI_MBOX		:=	1
+QTI_MBOX_QMP		:=	1
+
+include drivers/qti/mbox/mbox.mk
+
+BL31_SOURCES		+=	$(QTI_PLAT_PATH)/common/src/qti_mbox_plat.c
 
 include $(QTI_PLAT_PATH)/common/wildcat_common.mk
 
