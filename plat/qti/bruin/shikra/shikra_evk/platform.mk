@@ -153,7 +153,8 @@ include drivers/qti/cprh/cprh.mk
 include drivers/qti/pcu/pcu.mk
 include drivers/qti/accesscontrol/access_control.mk
 
-QTI_ICB_NOCERR_ENABLED	:=	1
+# NoC error logger disabled on Shikra; keep ICB register config enabled.
+QTI_ICB_NOCERR_ENABLED	:=	0
 QTI_ICB_CONFIG_ENABLED	:=	1
 include drivers/qti/icb/icb.mk
 
