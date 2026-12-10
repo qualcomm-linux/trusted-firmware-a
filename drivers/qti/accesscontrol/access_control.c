@@ -213,6 +213,17 @@ process_destinations(const uint32_t *src_vm_list, uint32_t src_vm_count,
 
 		if (vm_also_in_other_list != 0U) {
 			vm_also_in_other_list = 0U;
+			/*
+			 * VM appears in both src and dst — it retains access.
+			 * Still accumulate its permission into the DDR perm mask
+			 * so the slave-side XPU grants it access alongside any
+			 * new destination VMs. Skip device/domain update since
+			 * this VM is not a new owner.
+			 */
+			if ((dst_vm_perm & AC_PERM_W) != 0U)
+				*write_perm_domain |= perm_mask;
+			if ((dst_vm_perm & AC_PERM_R) != 0U)
+				*read_perm_domain  |= perm_mask;
 			continue;
 		}
 

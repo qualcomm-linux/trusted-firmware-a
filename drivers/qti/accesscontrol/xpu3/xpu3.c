@@ -202,6 +202,8 @@ static int update_master_side_mpu(struct xpu_instance *instance,
 				start_addr = XPU_INVALID_ADDR;
 				end_addr = XPU_INVALID_ADDR;
 				domain = NO_DOMAIN;
+				perm_r = 0U;
+				perm_w = 0U;
 
 				INFO("freeing RG for xpu 0x%lx idx:%llu\n",
 				     (unsigned long)instance->xpu_base_addr,
