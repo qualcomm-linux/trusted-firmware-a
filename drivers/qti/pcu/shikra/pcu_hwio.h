@@ -29,6 +29,15 @@
 #define L3_SEQ_CTL			(APSS_CL_IPM_BASE + 0x24U)
 #define L3_SEQ_LPM_COUNTER_CFG		(APSS_CL_IPM_BASE + 0x98U)
 
+/* GIC sleep handshake FSM controls in the cluster IPM block. */
+#define APSS_GICSLP_CTRL		(APSS_CL_IPM_BASE + 0x1f0U)
+#define APSS_GICSLP_CNTR1		(APSS_CL_IPM_BASE + 0x1f4U)
+#define APSS_GICSLP_CNTR2		(APSS_CL_IPM_BASE + 0x1f8U)
+
+/* Silver APC0 SAW SPM sequence memory. */
+#define SAW_SPM_SEQ_MEM_BASE		(QTI_APSS_HM_BASE + 0x00900400U)
+#define SAW_SPM_SEQ_MEM_WORD_COUNT	8U
+
 /* Shared CPU+L3 opcode/residency-counter memory. */
 #define APSS_SEQ_MEM_BASE		(QTI_APSS_HM_BASE + 0x008c0000U)
 #define APSS_SEQ_COMMON_INSTR_n(n)	(APSS_SEQ_MEM_BASE + (0x4U * (n)))

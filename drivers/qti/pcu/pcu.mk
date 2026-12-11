@@ -12,4 +12,6 @@ PLAT_INCLUDES += \
 	-Iinclude/drivers/qti/pcu
 
 BL31_SOURCES += \
-	$(PCU_DRV_PATH)/$(CHIPSET)/pcu_init.c
+	$(PCU_DRV_PATH)/$(CHIPSET)/pcu_init.c \
+	$(PCU_DRV_PATH)/$(CHIPSET)/saw-spm.c \
+	$(PCU_DRV_PATH)/$(CHIPSET)/gic-fsm.c
