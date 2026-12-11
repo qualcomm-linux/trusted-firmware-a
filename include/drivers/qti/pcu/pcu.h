@@ -24,6 +24,10 @@
  */
 void pcu_sequencer_init(void);
 
+/* Initialize the Shikra SAW SPM sequence and GIC sleep handshake FSM. */
+void saw_spm_sequence_init(void);
+void gic_fsm_init(void);
+
 /* Select a core's PCU low-power mode, or PCU_PWR_IDX_RUN to disable. */
 void pcu_cpu_select_mode(unsigned int core_pos, int pwr_idx);
 

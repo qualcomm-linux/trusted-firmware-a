@@ -210,6 +210,8 @@ static void pcu_program_lpm_counters(void)
 
 void pcu_sequencer_init(void)
 {
+	saw_spm_sequence_init();
+	gic_fsm_init();
 	pcu_load_cpu_l3_sequences();
 	pcu_load_rimps_sequences();
 	pcu_program_lpm_counters();
