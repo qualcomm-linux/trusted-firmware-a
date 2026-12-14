@@ -19,6 +19,7 @@
  * wakeup_event, l3_seq_pwrd_up) with no further software call.
  */
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <lib/mmio.h>
@@ -87,6 +88,20 @@ static const uint8_t rimps_gold_rail_sequence[] = {
 /* RIMPS L3-PLL off sequence. */
 static const uint8_t rimps_l3_sequence[] = {
 	0xb7, 0xba, 0xf2, 0x5, 0xf4, 0x9a, 0x97, 0x20,
+};
+
+/* APC0 SAW power-collapse sequence. */
+static const uint8_t apc0_spm_sequence[] = {
+	0x42U,
+	0x52U,
+	0x11U,
+	0x04U,
+	0x07U,
+	0x01U,
+	0x42U,
+	0x52U,
+	0x04U,
+	0x0fU,
 };
 
 /* Start addresses resolved while loading the sequences into their memories. */
@@ -208,8 +223,53 @@ static void pcu_program_lpm_counters(void)
 	mmio_write_32(APSS_CL_LPM_RESIDENCY_CNTR_CFG, 0x4U);
 }
 
+/* Configure the GIC sleep handshake FSM used for the VddMin transition. */
+static void gic_fsm_init(void)
+{
+	/* Disable the FSM interface while updating its thresholds. */
+	mmio_write_32(APSS_GICSLP_CTRL, 0x7cU);
+	mmio_write_32(APSS_GICSLP_CNTR1, 0x60006U);
+	mmio_write_32(APSS_GICSLP_CNTR2, 0x60fffU);
+	mmio_write_32(APSS_GICSLP_CTRL, 0x78U);
+}
+
+static void saw_spm_sequence_init(void)
+{
+	size_t i;
+
+	/* Clear the full sequencer memory before loading the program. */
+	for (i = 0U; i < SAW_SPM_SEQ_MEM_WORD_COUNT; i++) {
+		mmio_write_32(SAW_SPM_SEQ_MEM_BASE + (uint32_t)(4U * i), 0U);
+	}
+
+	/* Pack four byte-sized opcodes into each 32-bit sequencer word. */
+	for (i = 0U; i < sizeof(apc0_spm_sequence); i += PCU_CMDS_PER_REG) {
+		uint32_t word = 0U;
+		size_t byte_idx;
+
+		for (byte_idx = 0U; byte_idx < PCU_CMDS_PER_REG; byte_idx++) {
+			if ((i + byte_idx) < sizeof(apc0_spm_sequence)) {
+				word |= (uint32_t)apc0_spm_sequence[i + byte_idx] <<
+					(8U * byte_idx);
+			}
+		}
+
+		mmio_write_32(SAW_SPM_SEQ_MEM_BASE +
+			      (uint32_t)(4U * (i / PCU_CMDS_PER_REG)), word);
+	}
+}
+
+static void pcu_config_hw_fsm_acg(void)
+{
+	/* Configure the cluster Q-channel FSM for XO enablement and ACG. */
+	mmio_write_32(APSS_CL_QCHANNEL_FSM_EN_CTL, 0x80U);
+}
+
 void pcu_sequencer_init(void)
 {
+	pcu_config_hw_fsm_acg();
+	saw_spm_sequence_init();
+	gic_fsm_init();
 	pcu_load_cpu_l3_sequences();
 	pcu_load_rimps_sequences();
 	pcu_program_lpm_counters();
