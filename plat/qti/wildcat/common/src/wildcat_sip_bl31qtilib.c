@@ -137,6 +137,15 @@ int qti_sip_get_arm_feature_status(u_register_t *status)
 	return QTI_SIP_SUCCESS;
 }
 
+int qti_sip_assign_dump_table_region(u_register_t x2, u_register_t x3,
+				     u_register_t x4)
+{
+	(void)x2;
+	(void)x3;
+	(void)x4;
+	return QTI_SIP_NOT_SUPPORTED;
+}
+
 int qti_sip_config_hw_for_offline_ram_dump(u_register_t x2,
 					    u_register_t x3)
 {

@@ -123,6 +123,15 @@ static uintptr_t qti_sip_handler(uint32_t smc_fid,
 		SMC_RET4(handle, QTI_SIP_SUCCESS, response[0], response[1],
 			 response[2]);
 		break;
+	case QTI_SIP_SVC_ASSIGN_DUMP_TABLE_REGION_ID:
+		if (x1 != QTI_SIP_SVC_ASSIGN_DUMP_TABLE_REGION_PARAM_ID) {
+			SMC_RET1(handle, QTI_SIP_INVALID_PARAM);
+		}
+		if (is_caller_secure(flags)) {
+			SMC_RET1(handle, QTI_SIP_NOT_SUPPORTED);
+		}
+		SMC_RET1(handle, qti_sip_assign_dump_table_region(x2, x3, x4));
+		break;
 	default:
 		SMC_RET1(handle, QTI_SIP_NOT_SUPPORTED);
 	}
