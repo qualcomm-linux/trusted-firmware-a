@@ -337,6 +337,23 @@ out:
 	return ret == 0 ? QTI_SIP_SUCCESS : QTI_SIP_INVALID_PARAM;
 }
 
+int qti_sip_assign_dump_table_region(u_register_t x2, u_register_t x3,
+				     u_register_t x4)
+{
+#if QTI_DUMP_TABLE
+	int ret;
+
+	ret = qti_assign_dump_table_region((uintptr_t)x2, (uintptr_t)x3,
+					   (size_t)x4);
+	return ret == 0 ? QTI_SIP_SUCCESS : QTI_SIP_CALL_FAILED;
+#else
+	(void)x2;
+	(void)x3;
+	(void)x4;
+	return QTI_SIP_NOT_SUPPORTED;
+#endif
+}
+
 int qti_sip_config_cpu_errata(u_register_t x1)
 {
 	(void)x1;

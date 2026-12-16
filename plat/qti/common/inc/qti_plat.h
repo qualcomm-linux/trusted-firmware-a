@@ -119,4 +119,8 @@ typedef struct chip_id_info {
 	uint16_t chipinfo_id;
 } chip_id_info_t;
 
+/* Assign or de-assign the system dump table region. */
+int qti_assign_dump_table_region(uintptr_t is_assign, uintptr_t addr,
+				 size_t size);
+
 #endif /* QTI_PLAT_H */

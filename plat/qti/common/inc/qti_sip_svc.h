@@ -32,6 +32,7 @@
 /*
  * QTI SiP calls available only on Wildcat.
  */
+#define QTI_SIP_SVC_ASSIGN_DUMP_TABLE_REGION_ID	U(0x02000313)
 #define QTI_SIP_SVC_CONFIG_HW_FOR_OFFLINE_RAM_DUMP	U(0x02000109)
 #define QTI_SIP_SVC_CONFIG_CPU_ERRATA_ID		U(0x02000112)
 #define QTI_SIP_SVC_IS_ARM_FEATURE_ALLOWED_FOR_NS	U(0x0200060B)
@@ -44,6 +45,9 @@
 
 /* Parameter for the Hoya-only MEM_ASSIGN call. */
 #define QTI_SIP_SVC_MEM_ASSIGN_PARAM_ID		U(0x1117)
+
+/* Parameter for the Wildcat-only dump table call. */
+#define QTI_SIP_SVC_ASSIGN_DUMP_TABLE_REGION_PARAM_ID	U(0x3)
 
 /* Parameter for the Wildcat-only CPU errata call. */
 #define QTI_SIP_SVC_CONFIG_CPU_ERRATA_PARAM_ID	U(0x1)
@@ -68,6 +72,8 @@ int qti_sip_secure_io_write(u_register_t addr, u_register_t value);
 
 int qti_sip_config_cpu_errata(u_register_t x1);
 int qti_sip_get_arm_feature_status(u_register_t *status);
+int qti_sip_assign_dump_table_region(u_register_t x2, u_register_t x3,
+				     u_register_t x4);
 int qti_sip_config_hw_for_offline_ram_dump(u_register_t x2,
 					    u_register_t x3);
 int qti_sip_get_subsystem_debug_options(u_register_t x1,
