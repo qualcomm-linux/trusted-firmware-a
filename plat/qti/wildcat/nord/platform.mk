@@ -136,6 +136,7 @@ QTI_BL31_SOURCES	:=	$(QTI_PLAT_PATH)/common/src/$(ARCH)/wildcat_helpers.S	\
 				$(QTI_COMMON_PATH)/src/qti_sip_platform.c	\
 				$(QTI_PLAT_PATH)/common/src/wildcat_topology.c	\
 				$(QTI_PLAT_PATH)/common/src/wildcat_rng.c		\
+				$(QTI_PLAT_PATH)/common/src/qti_dump_table.c	\
 				$(QTI_COMMON_PATH)/src/spmi_arb.c			\
 				$(QTI_PLAT_PATH)/common/src/wildcat_plat_helpers.c \
 				$(QTI_PLAT_PATH)/common/src/wildcat_bl31_setup.c \
@@ -265,6 +266,9 @@ BL31_SOURCES += drivers/qti/qtimer/qtimer.c \
 			drivers/qti/qtimer/qtimer_ncc.c \
 			$(PLAT_QTI_ROOT)/common/src/qti_qtimer_platform.c
 
+
+QTI_DUMP_TABLE		:= 1
+$(eval $(call add_define,QTI_DUMP_TABLE))
 
 QTI_WATCHDOG_ENABLE := 1
 QTI_WDOG_DEFS := nord

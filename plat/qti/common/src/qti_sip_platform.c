@@ -22,7 +22,11 @@
 #include <qti_secure_io_cfg.h>
 #include <qti_sip_svc.h>
 
+#if QTI_DUMP_TABLE
+#define QTI_SIP_SVC_CALL_COUNT			U(0x4)
+#else
 #define QTI_SIP_SVC_CALL_COUNT			U(0x3)
+#endif
 #define QTI_VM_LAST				U(44)
 #define SIZE4K					U(0x1000)
 #define QTI_VM_MAX_LIST_SIZE			U(0x20)
@@ -65,6 +69,9 @@ bool qti_sip_is_available(u_register_t smc_fid, bool caller_secure)
 	case QTI_SIP_SVC_SECURE_IO_READ_ID:
 	case QTI_SIP_SVC_SECURE_IO_WRITE_ID:
 	case QTI_SIP_SVC_MEM_ASSIGN_ID:
+#if QTI_DUMP_TABLE
+	case QTI_SIP_SVC_ASSIGN_DUMP_TABLE_REGION_ID:
+#endif
 		return !caller_secure;
 	default:
 		return false;
@@ -335,6 +342,23 @@ int qti_sip_mem_assign(void *handle, uint32_t smc_cc,
 out:
 	*operation_ret = ret;
 	return ret == 0 ? QTI_SIP_SUCCESS : QTI_SIP_INVALID_PARAM;
+}
+
+int qti_sip_assign_dump_table_region(u_register_t x2, u_register_t x3,
+				     u_register_t x4)
+{
+#if QTI_DUMP_TABLE
+	int ret;
+
+	ret = qti_assign_dump_table_region((uintptr_t)x2, (uintptr_t)x3,
+					   (size_t)x4);
+	return ret == 0 ? QTI_SIP_SUCCESS : QTI_SIP_CALL_FAILED;
+#else
+	(void)x2;
+	(void)x3;
+	(void)x4;
+	return QTI_SIP_NOT_SUPPORTED;
+#endif
 }
 
 int qti_sip_config_cpu_errata(u_register_t x1)
