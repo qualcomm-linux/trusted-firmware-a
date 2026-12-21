@@ -246,6 +246,7 @@ static bool ncc_start_cluster_timer(unsigned int cluster_id)
 	unsigned int core_pos;
 	unsigned int target_core = PLATFORM_CORE_COUNT;
 	uint64_t timer_deadline = NCC_TIMER_UNSET;
+	uint64_t now;
 	u_register_t target_mpidr;
 	int ret;
 
@@ -254,8 +255,16 @@ static bool ncc_start_cluster_timer(unsigned int cluster_id)
 		return false;
 	}
 
+	isb();
+	now = read_cntpct_el0();
+
+	/* Ignore a stale (already expired) deadline. */
 	for (core_pos = first_core;
 	     core_pos < first_core + PLAT_CORE_COUNT_PER_CLUSTER; ++core_pos) {
+		if ((ncc_core_timer_deadline[core_pos] != NCC_TIMER_UNSET) &&
+		    (ncc_core_timer_deadline[core_pos] <= now)) {
+			continue;
+		}
 		if (ncc_core_timer_deadline[core_pos] < timer_deadline) {
 			timer_deadline = ncc_core_timer_deadline[core_pos];
 			target_core = core_pos;
@@ -801,9 +810,17 @@ static bool ncc_system_clusters_ready(void)
 static uint64_t ncc_system_wakeup_time(void)
 {
 	uint64_t wakeup = NCC_TIMER_UNSET;
+	uint64_t now;
 	unsigned int core;
 
+	isb();
+	now = read_cntpct_el0();
 	for (core = 0U; core < PLATFORM_CORE_COUNT; core++) {
+		/* Ignore a stale (already expired) deadline, as the cluster path does. */
+		if ((ncc_core_timer_deadline[core] != NCC_TIMER_UNSET) &&
+		    (ncc_core_timer_deadline[core] <= now)) {
+			continue;
+		}
 		if (ncc_core_online[core] && (ncc_core_timer_deadline[core] < wakeup)) {
 			wakeup = ncc_core_timer_deadline[core];
 		}
