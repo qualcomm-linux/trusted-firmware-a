@@ -12,7 +12,7 @@
 	.globl	plat_my_core_pos
 	.globl	plat_qti_core_pos_by_mpidr
 	.globl	plat_reset_handler
-#ifdef QTI_USE_SYSDBG
+#if defined(QTI_SDI_BUILD) && QTI_SDI_BUILD
 	.extern	sysdbg_reset_check
 	.extern	sysdbg_entry_handler
 #endif
@@ -69,7 +69,7 @@ endfunc plat_my_core_pos
 	 * -----------------------------------------------------
 	 */
 func plat_reset_handler
-#ifdef QTI_USE_SYSDBG
+#if defined(QTI_SDI_BUILD) && QTI_SDI_BUILD
 	/* save the lr */
 	mov	x18, x30
 	/* NULL frame pointer = bottom of stack */

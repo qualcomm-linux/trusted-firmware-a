@@ -176,4 +176,7 @@ BL31_SOURCES	+=	drivers/qti/sec_core/sec_core.c				\
 include drivers/qti/watchdog/watchdog.mk
 
 # System Debug Image (SDI), see drivers/qti/sysdbg/sysdbg.mk
+QTI_SDI_BUILD		?=	1
+ifeq (${QTI_SDI_BUILD},1)
 include drivers/qti/sysdbg/sysdbg.mk
+endif
