@@ -8,14 +8,11 @@
 #include <asm_macros.S>
 
 #include <platform_def.h>
+#include <qti_sysdbg_macros.S>
 
 	.globl	plat_my_core_pos
 	.globl	plat_qti_core_pos_by_mpidr
 	.globl	plat_reset_handler
-#if defined(QTI_SDI_BUILD) && QTI_SDI_BUILD
-	.extern	sysdbg_reset_check
-	.extern	sysdbg_entry_handler
-#endif
 
 	/* -----------------------------------------------------
 	 *  unsigned int plat_qti_core_pos_by_mpidr(uint64_t mpidr)
@@ -74,11 +71,7 @@ func plat_reset_handler
 	mov	x18, x30
 	/* NULL frame pointer = bottom of stack */
 	mov	x29, xzr
-
-	bl	sysdbg_reset_check
-	cbz	x0, 1f
-	b	sysdbg_entry_handler
-1:
+	qti_sysdbg_reset_hook
 	ret	x18
 #else
 	ret
