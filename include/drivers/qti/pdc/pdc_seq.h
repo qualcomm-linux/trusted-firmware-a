@@ -7,6 +7,7 @@
 #ifndef PDC_SEQ_H
 #define PDC_SEQ_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -47,6 +48,7 @@ struct pdc_seq {
 	uint8_t			*addr;
 	uint8_t			*rsc_addr;
 	uint16_t		 copied_cmds;
+	bool			 initialized;
 };
 
 enum pdc_seq_result {
@@ -57,5 +59,17 @@ enum pdc_seq_result {
 };
 
 void pdc_seq_sys_init(void);
+
+/* Returns NULL until the requested instance has initialized successfully. */
+struct pdc_seq *pdc_seq_get(uint8_t type);
+
+/*
+ * Callers must serialize runtime configuration and keep the subsystem awake
+ * until all mode/timer writes have completed. Wake time is an absolute system
+ * counter value; UINT64_MAX requests the latest representable deadline.
+ */
+enum pdc_seq_result pdc_seq_set_lpm(struct pdc_seq *seq, uint16_t mode_id);
+enum pdc_seq_result pdc_seq_set_wakeup_time(struct pdc_seq *seq, uint64_t wakeup);
+enum pdc_seq_result pdc_seq_clear_wakeup_time(struct pdc_seq *seq);
 
 #endif /* PDC_SEQ_H */
