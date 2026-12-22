@@ -10,8 +10,8 @@
 /* Enable the dynamic translation tables library. */
 #define PLAT_XLAT_TABLES_DYNAMIC 1
 
-#include <cpucp_hwio.h>
 #include <common_def.h>
+#include <cpucp_hwio.h>
 
 #include <qti_board_def.h>
 #include <qti_platform_pm.h>
@@ -170,6 +170,12 @@
 /*----------------------------------------------------------------------------*/
 #define QTI_SMEM_BASE ULL(0x89B00000)
 #define QTI_SMEM_SIZE ULL(0x00400000)
+
+/*----------------------------------------------------------------------------*/
+/* ICB/NoC error register window (drivers/qti/icb)                           */
+/*----------------------------------------------------------------------------*/
+#define QTI_NOC_ERR_BASE ULL(0x200100000)
+#define QTI_NOC_ERR_SIZE ULL(0x24000000)
 
 /*----------------------------------------------------------------------------*/
 /* LC PON register offsets */
