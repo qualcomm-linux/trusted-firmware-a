@@ -232,6 +232,8 @@ QTI_CPU_PATH		:=	plat/qti/cpu
 BL31_CPU_SETUP_SRC	:=	$(QTI_CPU_PATH)/ncc/src/bl31_cpu_setup.c
 # NCC PSCI platform hooks (plat_qti_pwr_* back-end for qti_pm.c)
 BL31_SOURCES		+=	$(QTI_CPU_PATH)/ncc/src/qcom_ncc_psci.c	\
+				$(QTI_CPU_PATH)/ncc/src/ncc_system_pm.c	\
+				$(QTI_CPU_PATH)/ncc/src/ncc_timer.c		\
 				drivers/qti/rsc/rsc.c			\
 				drivers/qti/rsc/nord/rsc_target.c
 

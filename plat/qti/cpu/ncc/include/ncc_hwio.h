@@ -55,6 +55,29 @@
 #define NCC_CLUSTER_LPM_CTRL_DBG_PWRUP_WAKE_CFG	0x0080U
 #define NCC_CLUSTER_LPM_CTRL_SS_LPM_MODE	0x0400U
 #define NCC_SS_LPM_MODE_SS1_EN		(1U << 0U)
+#define NCC_SS_LPM_MODE_SS2_EN		(1U << 1U)
+#define NCC_SS_LPM_MODE_SS3_EN		(1U << 2U)
+#define NCC_SS_LPM_MODE_MASK		(NCC_SS_LPM_MODE_SS1_EN | \
+					 NCC_SS_LPM_MODE_SS2_EN | \
+					 NCC_SS_LPM_MODE_SS3_EN)
+
+/* GIC sleep sequencer handshake with the APSS RSC. */
+#define NCC_GICSLP_CTRL			0x17750800U
+#define NCC_GICSLP_DISABLE_EXT_INTF	(1U << 2U)
+#define NCC_GICSLP_SEQ_CFG0		0x188a0088U
+#define NCC_GICSLP_SEQ_EN			(1U << 0U)
+
+/* CPU LLCC slice (SCID 1), from Nord TRP register definitions. */
+#define NCC_LLCC_TRP_BASE			0x21400000U
+#define NCC_LLCC_CPU_SCID			1U
+#define NCC_LLCC_SCID_STRIDE		0x1000U
+#define NCC_LLCC_ACT_CTRL			0x0U
+#define NCC_LLCC_STATUS			0x4U
+#define NCC_LLCC_ACT_TRIGGER		(1U << 0U)
+#define NCC_LLCC_ACTIVATE			(1U << 1U)
+#define NCC_LLCC_DEACTIVATE		(2U << 1U)
+#define NCC_LLCC_STATUS_ACTIVE		(1U << 0U)
+#define NCC_LLCC_STATUS_DEACTIVE		(1U << 1U)
 #define NCC_NCC_UDBG_BASE		(0x19830000ULL)
 #define NCC_NCC_UDBG_HID34_EL3		0x00F8U
 
@@ -117,22 +140,16 @@
 /* --------------------------------------------------------------------------
  * NCC LPM state identifiers.
  *
- * These are legacy/off-path local-state selectors used by CPU_OFF handling
- * and as switch-case labels in the NCC register helpers. CPU_SUSPEND maps
- * Nord's context-retaining LPM IDs to QTI_NORD_LOCAL_STATE_* values instead.
- *
- * Mapping:
- *   STATE_C3  = QTI_LOCAL_STATE_RET     (5) – C3 NCC register selector
- *   STATE_C4  = QTI_LOCAL_STATE_OFF     (6) – C4 NCC register selector
- *   STATE_CL4 = QTI_LOCAL_STATE_OFF     (6) – CL4 NCC register selector
- *   STATE_CL5 = QTI_LOCAL_STATE_DEEPOFF (7) – CL5 NCC register selector
+ * Internal register-helper selectors, independent of PSCI local-state values.
+ * Both CPU_OFF and CPU_SUSPEND translate their coordinated states to these
+ * selectors before programming NCC registers.
  *
  * Note: STATE_C4 and STATE_CL4 share the same numeric value (6) because
  * they are used in separate switch statements (core vs cluster context).
  * -------------------------------------------------------------------------- */
-#define STATE_C3	(5U)	/* = QTI_LOCAL_STATE_RET */
-#define STATE_C4	(6U)	/* = QTI_LOCAL_STATE_OFF */
-#define STATE_CL4	(6U)	/* = QTI_LOCAL_STATE_OFF */
-#define STATE_CL5	(7U)	/* = QTI_LOCAL_STATE_DEEPOFF */
+#define STATE_C3	(5U)
+#define STATE_C4	(6U)
+#define STATE_CL4	(6U)
+#define STATE_CL5	(7U)
 
 #endif /* NCC_HWIO_H */

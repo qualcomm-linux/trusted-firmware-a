@@ -5,9 +5,11 @@
  */
 
 #include <common/debug.h>
+#include <lib/mmio.h>
 
 #include <drivers/qti/pdc/pdc_seq.h>
 #include "pdc_regs.h"
+#include "pdc_rsc.h"
 
 #include <platform_def.h>
 
@@ -22,20 +24,14 @@ extern uint32_t g_pdc_seq_count;
 static enum pdc_seq_result pdc_seq_program_modes(struct pdc_seq *seq)
 {
 	size_t i;
-	uint32_t branch_mask = 0U;
 
 	for (i = 0U; i < seq->mode_count; i++) {
 		if (seq->modes[i].length != 0U) {
 			return PDC_SEQ_INVALID_PARAM;
 		}
-
-		branch_mask |= seq->modes[i].branch_mask;
 	}
 
-	if (seq->mode_count > 0U) {
-		PDC_SEQ_BRANCH_MASK_WRITE(seq->rsc_addr, branch_mask);
-	}
-
+	/* AOP owns the shared sequence. Select one branch mask at LPM entry. */
 	return PDC_SEQ_SUCCESS;
 }
 #else
@@ -158,7 +154,8 @@ static enum pdc_seq_result pdc_seq_init(struct pdc_seq *seq)
 	enum pdc_seq_result result;
 
 	if ((seq == NULL) || (seq->cfg == NULL) ||
-	    (seq->modes == NULL) || (seq->offset == 0U)) {
+	    (seq->modes == NULL) || (seq->mode_count == 0U) ||
+	    (seq->offset == 0U)) {
 		return PDC_SEQ_INVALID_HANDLE;
 	}
 
@@ -180,6 +177,9 @@ void pdc_seq_sys_init(void)
 
 	for (i = 0U; i < g_pdc_seq_count; i++) {
 		seq = &g_pdc_seqs[i];
+		if (seq->initialized) {
+			continue;
+		}
 
 		if (pdc_seq_init(seq) != PDC_SEQ_SUCCESS) {
 			ERROR("PDC: sequence %u init failed\n", i);
@@ -187,5 +187,98 @@ void pdc_seq_sys_init(void)
 		}
 
 		PDC_ENABLE_PDC_RMW(seq->addr, 1U);
+		seq->initialized = true;
 	}
+}
+
+struct pdc_seq *pdc_seq_get(uint8_t type)
+{
+	uint32_t i;
+
+	for (i = 0U; i < g_pdc_seq_count; i++) {
+		if ((g_pdc_seqs[i].type == type) && g_pdc_seqs[i].initialized) {
+			return &g_pdc_seqs[i];
+		}
+	}
+
+	return NULL;
+}
+
+static bool pdc_seq_valid(const struct pdc_seq *seq)
+{
+	uint32_t i;
+
+	for (i = 0U; i < g_pdc_seq_count; i++) {
+		if (seq == &g_pdc_seqs[i]) {
+			return seq->initialized && (seq->rsc_offset != 0U);
+		}
+	}
+
+	return false;
+}
+
+enum pdc_seq_result pdc_seq_set_lpm(struct pdc_seq *seq, uint16_t mode_id)
+{
+	size_t i;
+
+	if (!pdc_seq_valid(seq)) {
+		return PDC_SEQ_INVALID_HANDLE;
+	}
+
+	for (i = 0U; i < seq->mode_count; i++) {
+		const struct pdc_seq_mode *mode = &seq->modes[i];
+
+		if (mode->mode_id != mode_id) {
+			continue;
+		}
+#if defined(PDC_SEQ_BRANCH_MASK_WRITE)
+		PDC_SEQ_BRANCH_MASK_WRITE(seq->rsc_addr, mode->branch_mask);
+#else
+		if (mode->start_addr < 0) {
+			return PDC_SEQ_INVALID_PARAM;
+		}
+		mmio_write_32((uintptr_t)seq->rsc_addr + PDC_RSC_SEQ_START_OFF,
+			      PDC_RSC_DATA_VALID |
+			      ((uint32_t)mode->start_addr & PDC_RSC_SEQ_START_MASK));
+#endif
+		return PDC_SEQ_SUCCESS;
+	}
+
+	return PDC_SEQ_INVALID_PARAM;
+}
+
+static uintptr_t pdc_seq_timer_base(const struct pdc_seq *seq)
+{
+	uintptr_t base = (uintptr_t)seq->rsc_addr;
+	uint32_t owner = mmio_read_32(base + PDC_RSC_TIMER_OWNER_OFF) &
+			 PDC_RSC_TIMER_OWNER_MASK;
+
+	return base + (uintptr_t)owner * PDC_RSC_DRV_STRIDE;
+}
+
+enum pdc_seq_result pdc_seq_set_wakeup_time(struct pdc_seq *seq, uint64_t wakeup)
+{
+	uintptr_t base;
+
+	if (!pdc_seq_valid(seq)) {
+		return PDC_SEQ_INVALID_HANDLE;
+	}
+
+	base = pdc_seq_timer_base(seq);
+	/* Publish the low word before setting the high word's valid bit. */
+	mmio_write_32(base + PDC_RSC_TIMER_LOW_OFF, (uint32_t)wakeup);
+	mmio_write_32(base + PDC_RSC_TIMER_HIGH_OFF,
+		      (uint32_t)(wakeup >> 32U) | PDC_RSC_DATA_VALID);
+	return PDC_SEQ_SUCCESS;
+}
+
+enum pdc_seq_result pdc_seq_clear_wakeup_time(struct pdc_seq *seq)
+{
+	if (!pdc_seq_valid(seq)) {
+		return PDC_SEQ_INVALID_HANDLE;
+	}
+
+	mmio_clrbits_32(pdc_seq_timer_base(seq) + PDC_RSC_TIMER_HIGH_OFF,
+			PDC_RSC_DATA_VALID);
+	return PDC_SEQ_SUCCESS;
 }

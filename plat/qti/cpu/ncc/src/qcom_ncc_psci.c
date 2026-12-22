@@ -23,6 +23,7 @@
 
 #include <arch_helpers.h>
 #include <assert.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -43,6 +44,8 @@
 #include <lib/spinlock.h>
 #include <ncc_cpu_power.h>
 #include <ncc_hwio.h>
+#include <ncc_system_pm.h>
+#include <ncc_timer.h>
 
 /* Nord uses a 16-bit composite StateID; these LPMs retain CPU context. */
 #define NCC_PSTATE_ID_MASK		0xFFFFU
@@ -55,11 +58,10 @@
 #define NCC_STATEID_CL5		(NCC_STATEID_C4 | (0x5U << 4U))
 #define NCC_SYSTEM_STATE_SS1	(0x1U)
 #define NCC_STATEID_SS1		(NCC_STATEID_CL5 | (NCC_SYSTEM_STATE_SS1 << 8U))
-#define NCC_STATEID_SYS_C3	(NCC_STATEID_CL5 | (0xC3U << 8U))
-#define NCC_TIMER_UNSET		UINT64_MAX
+#define NCC_STATEID_SS3(sys)	(NCC_STATEID_CL5 | ((sys) << 8U))
 #define NCC_IDLE_CL5_INDEX	3U
 #define NCC_IDLE_SS1_INDEX	4U
-#define NCC_IDLE_SYS_C3_INDEX	5U
+#define NCC_IDLE_SS3_INDEX	5U
 
 enum ncc_lpm_state {
 	NCC_LPM_STATE_INVALID,
@@ -71,9 +73,8 @@ enum ncc_lpm_state {
 
 /*
  * HLOS StateID fields use NCC mode IDs, while PSCI coordination expects the
- * platform's local-state values. SS1 is supported as a context-retaining
- * system state; SS2/SS3 and system C3 remain clamped to RUN until their
- * sequencer paths are integrated.
+ * platform's local-state values. SS3 local states preserve the PDC mode and
+ * LLCC request while remaining in the context-retaining state range.
  */
 uint8_t plat_qti_map_pstate_state(unsigned int level, uint8_t state_id)
 {
@@ -95,13 +96,7 @@ uint8_t plat_qti_map_pstate_state(unsigned int level, uint8_t state_id)
 		}
 		break;
 	case QTI_PWR_LVL2:
-		if (state_id == NCC_SYSTEM_STATE_SS1) {
-			return QTI_NORD_LOCAL_STATE_SS1;
-		}
-		if (state_id == 0xC3U) {
-			return QTI_LOCAL_STATE_RUN;
-		}
-		break;
+		return ncc_system_lpm_state(state_id);
 	default:
 		break;
 	}
@@ -127,6 +122,7 @@ static spinlock_t ncc_pm_lock;
 
 static unsigned int ncc_lpm_vote_count[PLAT_CLUSTER_COUNT];
 static bool ncc_core_lpm_vote[PLATFORM_CORE_COUNT];
+static bool ncc_core_online[PLATFORM_CORE_COUNT];
 static bool ncc_cluster_cl5_active[PLAT_CLUSTER_COUNT];
 static bool ncc_cluster_timer_active[PLAT_CLUSTER_COUNT];
 static bool ncc_cluster_timer_ready;
@@ -239,51 +235,8 @@ static void ncc_config_cluster_lpm(plat_local_state_t state_id,
 	}
 }
 
-static uint64_t ncc_read_enabled_timer_deadline(void)
-{
-	uint64_t ctl;
-	uint64_t cval;
-	uint64_t deadline = NCC_TIMER_UNSET;
-
-#define NCC_READ_TIMER_SYSREG(_reg, _value) \
-	__asm__ volatile("mrs %0, " #_reg : "=r"(_value))
-
-	NCC_READ_TIMER_SYSREG(cntp_ctl_el0, ctl);
-	if ((ctl & 1U) != 0U) {
-		NCC_READ_TIMER_SYSREG(cntp_cval_el0, cval);
-		deadline = cval;
-	}
-
-	NCC_READ_TIMER_SYSREG(cntv_ctl_el0, ctl);
-	if ((ctl & 1U) != 0U) {
-		NCC_READ_TIMER_SYSREG(cntv_cval_el0, cval);
-		if (cval < deadline) {
-			deadline = cval;
-		}
-	}
-
-	NCC_READ_TIMER_SYSREG(cnthp_ctl_el2, ctl);
-	if ((ctl & 1U) != 0U) {
-		NCC_READ_TIMER_SYSREG(cnthp_cval_el2, cval);
-		if (cval < deadline) {
-			deadline = cval;
-		}
-	}
-
-	NCC_READ_TIMER_SYSREG(cnthv_ctl_el2, ctl);
-	if ((ctl & 1U) != 0U) {
-		NCC_READ_TIMER_SYSREG(cnthv_cval_el2, cval);
-		if (cval < deadline) {
-			deadline = cval;
-		}
-	}
-
-#undef NCC_READ_TIMER_SYSREG
-	return deadline;
-}
-
 /*
- * Migrate the earliest enabled architectural timer in a cluster to its
+ * Migrate the earliest unmasked, enabled architectural timer in a cluster to its
  * always-on NCC frame. The timer owner is the core routed to receive the
  * frame interrupt after CL5 wake.
  */
@@ -293,10 +246,6 @@ static bool ncc_start_cluster_timer(unsigned int cluster_id)
 	unsigned int core_pos;
 	unsigned int target_core = PLATFORM_CORE_COUNT;
 	uint64_t timer_deadline = NCC_TIMER_UNSET;
-	uint64_t counter_freq;
-	uint64_t now;
-	uint64_t ticks;
-	uint64_t timeout_us;
 	u_register_t target_mpidr;
 	int ret;
 
@@ -318,30 +267,24 @@ static bool ncc_start_cluster_timer(unsigned int cluster_id)
 		return true;
 	}
 
-	counter_freq = read_cntfrq_el0();
-	if (counter_freq == 0U) {
+	/* Never turn an expired CPU deadline into a fresh relative timeout. */
+	isb();
+	if (timer_deadline <= read_cntpct_el0()) {
 		return false;
-	}
-
-	now = read_cntpct_el0();
-	ticks = timer_deadline > now ? timer_deadline - now : 0U;
-	timeout_us = (ticks / counter_freq) * 1000000ULL;
-	timeout_us += (((ticks % counter_freq) * 1000000ULL) +
-		       counter_freq - 1U) / counter_freq;
-	if (timeout_us == 0U) {
-		timeout_us = 1U;
 	}
 
 	/* Nord encodes cluster in MPIDR.AFF2 and core in MPIDR.AFF1. */
 	target_mpidr = ((u_register_t)cluster_id << MPIDR_AFF2_SHIFT) |
 		       ((u_register_t)(target_core %
 			       PLAT_CORE_COUNT_PER_CLUSTER) << MPIDR_AFF1_SHIFT);
-	ret = qti_qtimer_ncc_cl_sleep_timer_start(ncc_cluster_qtimer[cluster_id],
-						   timeout_us,
-						   target_mpidr);
+	ret = qti_qtimer_ncc_cl_sleep_timer_start_at(ncc_cluster_qtimer[cluster_id],
+						      timer_deadline,
+						      target_mpidr);
 	if (ret != 0) {
-		ERROR("NCC: cluster %u timer migration failed (%d)\n",
-		      cluster_id, ret);
+		if (ret != -ETIMEDOUT) {
+			ERROR("NCC: cluster %u timer migration failed (%d)\n",
+			      cluster_id, ret);
+		}
 		return false;
 	}
 
@@ -548,18 +491,6 @@ static bool ncc_rsc_init(void)
 	return true;
 }
 
-static void ncc_set_ss1_lpm(bool enable)
-{
-	uintptr_t ss_lpm_mode = NCC_CLUSTER_LPM_CTRL_BASE +
-				NCC_CLUSTER_LPM_CTRL_SS_LPM_MODE;
-
-	if (enable) {
-		mmio_setbits_32(ss_lpm_mode, NCC_SS_LPM_MODE_SS1_EN);
-	} else {
-		mmio_clrbits_32(ss_lpm_mode, NCC_SS_LPM_MODE_SS1_EN);
-	}
-}
-
 /* Caller must hold ncc_pm_lock. */
 static void ncc_set_core_lpm_vote(unsigned int core_pos,
 				  unsigned int cluster_id, bool lpm_vote)
@@ -588,22 +519,22 @@ static enum ncc_lpm_state ncc_suspend_lpm_idx(const uint8_t *pwr_states)
 {
 	/* Cluster states overlap CPU state values, so test cluster first. */
 	if ((pwr_states[QTI_PWR_LVL1] == QTI_NORD_LOCAL_STATE_CL5) ||
-	    (pwr_states[QTI_PWR_LVL1] == STATE_CL5)) {
+	    (pwr_states[QTI_PWR_LVL1] == QTI_LOCAL_STATE_DEEPOFF)) {
 		return NCC_LPM_STATE_CL5;
 	}
 
 	if ((pwr_states[QTI_PWR_LVL1] == QTI_NORD_LOCAL_STATE_CL4) ||
-	    (pwr_states[QTI_PWR_LVL1] == STATE_CL4)) {
+	    (pwr_states[QTI_PWR_LVL1] == QTI_LOCAL_STATE_OFF)) {
 		return NCC_LPM_STATE_CL4;
 	}
 
 	if ((pwr_states[QTI_PWR_LVL0] == QTI_NORD_LOCAL_STATE_C4) ||
-	    (pwr_states[QTI_PWR_LVL0] == STATE_C4)) {
+	    (pwr_states[QTI_PWR_LVL0] == QTI_LOCAL_STATE_OFF) ||
+	    (pwr_states[QTI_PWR_LVL0] == QTI_LOCAL_STATE_DEEPOFF)) {
 		return NCC_LPM_STATE_C4;
 	}
 
-	if ((pwr_states[QTI_PWR_LVL0] == QTI_NORD_LOCAL_STATE_C3) ||
-	    (pwr_states[QTI_PWR_LVL0] == STATE_C3)) {
+	if (pwr_states[QTI_PWR_LVL0] == QTI_NORD_LOCAL_STATE_C3) {
 		return NCC_LPM_STATE_C3;
 	}
 
@@ -646,8 +577,7 @@ static bool ncc_configure_lpm(const uint8_t *pwr_states, unsigned int core_pos,
 			if (ncc_cluster_cl5_enter(cluster_id)) {
 				ncc_config_cluster_lpm(STATE_CL5, addr_offset, 1U);
 			} else {
-				WARN("NCC: cluster %u CL5 setup failed; keeping cluster on\n",
-				     cluster_id);
+				VERBOSE("NCC: cluster %u CL5 skipped\n", cluster_id);
 			}
 		} else if ((lpm_state == NCC_LPM_STATE_CL4) &&
 			   (ncc_lpm_vote_count[cluster_id] ==
@@ -781,7 +711,8 @@ void plat_qti_pwr_domain_off(const uint8_t *pwr_states)
 
 	assert(core_pos >= 0 && (unsigned int)core_pos < PLATFORM_CORE_COUNT);
 	spin_lock(&ncc_pm_lock);
-	ncc_core_timer_deadline[core_pos] = ncc_read_enabled_timer_deadline();
+	/* CPU_OFF discards this CPU's timer context. */
+	ncc_core_timer_deadline[core_pos] = NCC_TIMER_UNSET;
 	if (!ncc_configure_lpm(pwr_states, (unsigned int)core_pos,
 			       cluster_id, true)) {
 		spin_unlock(&ncc_pm_lock);
@@ -790,6 +721,7 @@ void plat_qti_pwr_domain_off(const uint8_t *pwr_states)
 		assert(false);
 		return;
 	}
+	ncc_core_online[core_pos] = false;
 	spin_unlock(&ncc_pm_lock);
 
 	ncc_save_gic_active_priorities((unsigned int)core_pos);
@@ -822,6 +754,8 @@ void plat_qti_pwr_domain_on_finish(int core_pos, const uint8_t *pwr_states)
 
 	assert(core_pos >= 0 && (unsigned int)core_pos < PLATFORM_CORE_COUNT);
 	spin_lock(&ncc_pm_lock);
+	ncc_system_lpm_exit();
+	ncc_core_online[core_pos] = true;
 	/* A CPU_ON wakes the cluster from any previously permitted deep mode. */
 	if (ncc_cluster_cl5_active[cluster_id]) {
 		ncc_cluster_cl5_exit(cluster_id);
@@ -842,6 +776,39 @@ void plat_qti_pwr_domain_on_finish(int core_pos, const uint8_t *pwr_states)
 	 */
 	plat_qti_gic_pcpu_init();
 	ncc_restore_gic_active_priorities((unsigned int)core_pos);
+}
+
+/* Caller holds ncc_pm_lock. A failed cluster preparation must block SS3. */
+static bool ncc_system_clusters_ready(void)
+{
+	unsigned int cluster;
+	unsigned int core;
+
+	for (cluster = 0U; cluster < PLAT_CLUSTER_COUNT; cluster++) {
+		if (ncc_lpm_vote_count[cluster] != PLAT_CORE_COUNT_PER_CLUSTER) {
+			return false;
+		}
+		for (core = cluster * PLAT_CORE_COUNT_PER_CLUSTER;
+		     core < (cluster + 1U) * PLAT_CORE_COUNT_PER_CLUSTER; core++) {
+			if (ncc_core_online[core] && !ncc_cluster_cl5_active[cluster]) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static uint64_t ncc_system_wakeup_time(void)
+{
+	uint64_t wakeup = NCC_TIMER_UNSET;
+	unsigned int core;
+
+	for (core = 0U; core < PLATFORM_CORE_COUNT; core++) {
+		if (ncc_core_online[core] && (ncc_core_timer_deadline[core] < wakeup)) {
+			wakeup = ncc_core_timer_deadline[core];
+		}
+	}
+	return wakeup;
 }
 
 /*
@@ -866,7 +833,7 @@ void plat_qti_pwr_domain_suspend(const uint8_t *pwr_states)
 		(unsigned int)core_pos, cluster_id, cpu_state);
 
 	spin_lock(&ncc_pm_lock);
-	ncc_core_timer_deadline[core_pos] = ncc_read_enabled_timer_deadline();
+	ncc_core_timer_deadline[core_pos] = ncc_timer_save((unsigned int)core_pos);
 	if (!ncc_configure_lpm(pwr_states, (unsigned int)core_pos,
 			       cluster_id, true)) {
 		spin_unlock(&ncc_pm_lock);
@@ -874,8 +841,12 @@ void plat_qti_pwr_domain_suspend(const uint8_t *pwr_states)
 		assert(false);
 		return;
 	}
-	if (pwr_states[QTI_PWR_LVL2] == QTI_NORD_LOCAL_STATE_SS1) {
-		ncc_set_ss1_lpm(true);
+	if ((pwr_states[QTI_PWR_LVL2] != QTI_LOCAL_STATE_RUN) &&
+	    ncc_system_clusters_ready()) {
+		if (!ncc_system_lpm_enter(pwr_states[QTI_PWR_LVL2],
+					  ncc_system_wakeup_time())) {
+			VERBOSE("NCC: system LPM skipped\n");
+		}
 	}
 	spin_unlock(&ncc_pm_lock);
 
@@ -907,14 +878,14 @@ void plat_qti_pwr_domain_suspend_finish(const uint8_t *pwr_states)
 	gicv3_rdistif_set_processor_sleep(plat_my_core_pos(), false);
 
 	spin_lock(&ncc_pm_lock);
+	/* Any first waker can own system teardown, including a shallower voter. */
+	ncc_system_lpm_exit();
 	if (!ncc_configure_lpm(pwr_states, (unsigned int)core_pos,
 			       cluster_id, false)) {
 		ERROR("NCC: unsupported suspend-finish local state %u\n",
 		      cpu_state);
 	}
-	if (pwr_states[QTI_PWR_LVL2] == QTI_NORD_LOCAL_STATE_SS1) {
-		ncc_set_ss1_lpm(false);
-	}
+	ncc_timer_restore((unsigned int)core_pos);
 	ncc_core_timer_deadline[core_pos] = NCC_TIMER_UNSET;
 	spin_unlock(&ncc_pm_lock);
 
@@ -926,7 +897,7 @@ void plat_qti_pwr_domain_suspend_finish(const uint8_t *pwr_states)
  * Idle state table – consumed by qti_pm.c qti_validate_power_state()
  *
  * CPU-only C3/C4 use the QTI cpu_standby callback, which brackets WFI with
- * the NCC suspend hooks. CL4/CL5 and SS1 use the coordinated PSCI suspend
+ * the NCC suspend hooks. CL4/CL5 and SS1/SS3 use the coordinated PSCI suspend
  * path. Both paths configure NCC permissions before WFI.
  *
  * HLOS StateID field widths:
@@ -944,15 +915,17 @@ static unsigned int ncc_idle_states[] = {
 	NCC_PSTATE(NCC_STATEID_CL4),
 	/* CL5 – context-retaining cluster LPM (core C4 + cluster CL5) */
 	NCC_PSTATE(NCC_STATEID_CL5),
-	/* SS1; SS2/SS3 are not yet advertised. */
+	/* SS1 */
 	NCC_PSTATE(NCC_STATEID_SS1),
-	/* System C3 remains conservatively clamped to RUN. */
-	NCC_PSTATE(NCC_STATEID_SYS_C3),
-	/*
-	 * CL3 setup/teardown notifications use the existing CPUCP SCMI
-	 * power-state path while configuring CL4/CL5. Do not advertise SS2/SS3:
-	 * they need the Nord RSC/PDC sequence integration.
-	 */
+	/* SS3: PDC modes 1..4, first with LLCC on, then with LLCC off. */
+	NCC_PSTATE(NCC_STATEID_SS3(0x13U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0x23U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0x33U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0x43U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0x93U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0xA3U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0xB3U)),
+	NCC_PSTATE(NCC_STATEID_SS3(0xC3U)),
 	0U /* terminator */
 };
 
@@ -967,9 +940,8 @@ const unsigned int *plat_qti_pm_idle_states(void)
  * PSCI platform hook called by psci_do_state_coordination() to determine
  * the target power state for a power domain at level @lvl.
  *
- * Returns the minimum (shallowest) power state across all @ncpu entries in
- * @states.  This ensures the cluster/system only enters a deeper state when
- * every CPU in the domain has voted for it.
+ * Cluster coordination takes the shallowest vote. System coordination
+ * intersects independent CX/AOSS/LLCC choices across SS3 voters.
  */
 plat_local_state_t plat_get_target_pwr_state(unsigned int lvl,
 					     const plat_local_state_t *states,
@@ -978,7 +950,9 @@ plat_local_state_t plat_get_target_pwr_state(unsigned int lvl,
 	plat_local_state_t target = PLAT_MAX_OFF_STATE;
 	unsigned int i;
 
-	(void)lvl;
+	if (lvl == QTI_PWR_LVL2) {
+		return ncc_system_lpm_coordinate(states, ncpu);
+	}
 
 	for (i = 0U; i < ncpu; i++) {
 		if (states[i] < target)
@@ -1030,13 +1004,14 @@ int plat_qti_pwr_psci_init(uintptr_t warm_entrypoint)
 
 	/* Enable the Nord cluster sequencer path and NCC secure timer frames. */
 	ncc_cluster_lpm_init();
+	/* Clear stale permissions even if RSC initialization fails. */
+	mmio_clrbits_32(NCC_CLUSTER_LPM_CTRL_BASE +
+			NCC_CLUSTER_LPM_CTRL_SS_LPM_MODE, NCC_SS_LPM_MODE_MASK);
 	if (!ncc_rsc_init()) {
-		/* Preserve the following system-C3 entry in the terminated table. */
-		ncc_idle_states[NCC_IDLE_SS1_INDEX] =
-			ncc_idle_states[NCC_IDLE_SYS_C3_INDEX];
-		ncc_idle_states[NCC_IDLE_SYS_C3_INDEX] = 0U;
+		ncc_idle_states[NCC_IDLE_SS1_INDEX] = 0U;
+	} else if (!ncc_system_lpm_init()) {
+		ncc_idle_states[NCC_IDLE_SS3_INDEX] = 0U;
 	}
-	ncc_set_ss1_lpm(false);
 	ret = qti_qtimer_ncc_cl_sleep_timer_init();
 	if (ret == 0) {
 		ncc_cluster_timer_ready = true;
@@ -1049,6 +1024,7 @@ int plat_qti_pwr_psci_init(uintptr_t warm_entrypoint)
 	/* Cores that start OFF are pre-counted for cluster-collapse gating. */
 	for (i = 0U; i < PLATFORM_CORE_COUNT; i++) {
 		ncc_core_lpm_vote[i] = true;
+		ncc_core_online[i] = false;
 		ncc_core_timer_deadline[i] = NCC_TIMER_UNSET;
 	}
 
@@ -1062,6 +1038,7 @@ int plat_qti_pwr_psci_init(uintptr_t warm_entrypoint)
 
 	/* Core 0 is running the platform setup path. */
 	ncc_core_lpm_vote[0] = false;
+	ncc_core_online[0] = true;
 	--ncc_lpm_vote_count[0];
 
 	INFO("NCC: PSCI init complete – NCC LPM ready\n");

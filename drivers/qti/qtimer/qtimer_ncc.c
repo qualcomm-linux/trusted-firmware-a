@@ -5,6 +5,7 @@
  */
 
 #include <errno.h>
+#include <stddef.h>
 
 #include <arch_helpers.h>
 #include <drivers/arm/gicv3.h>
@@ -158,13 +159,8 @@ int qti_qtimer_ncc_cl_sleep_timer_init(void)
 	return 0;
 }
 
-/*
- * Starts a cluster (NCC frame 3/4/5) sleep timer, routing its wake
- * interrupt to target_cpu and arming it to expire once after timeout_us.
- */
-int qti_qtimer_ncc_cl_sleep_timer_start(qti_qtimer_id_t tid,
-					 uint64_t timeout_us,
-					 u_register_t target_cpu_mpidr)
+static int ncc_cl_sleep_timer_start(qti_qtimer_id_t tid, uint64_t expiry,
+				    u_register_t target_cpu_mpidr, bool absolute)
 {
 	int ret = 0;
 	int state_idx = qti_qtimer_ncc_frame_state_idx(tid);
@@ -188,17 +184,27 @@ int qti_qtimer_ncc_cl_sleep_timer_start(qti_qtimer_id_t tid,
 			break;
 		}
 
-		/* Route the wake interrupt to the target core. */
-		gic_set_spi_routing(int_id, GICV3_IRM_PE, target_cpu_mpidr);
-
-		ret = qti_qtimer_enable_int(tid);
+		ret = qti_qtimer_disable_int(tid);
 		if (ret != 0) {
 			break;
 		}
+		(void)qti_qtimer_stop(tid);
+		dsbsy();
+		plat_ic_clear_interrupt_pending(int_id);
+		gic_set_spi_routing(int_id, GICV3_IRM_PE, target_cpu_mpidr);
 
-		ret = qti_qtimer_one_shot_start(tid, timeout_us);
+		ret = absolute ? qti_qtimer_one_shot_start_at(tid, expiry) :
+				 qti_qtimer_one_shot_start(tid, expiry);
 		if (ret != 0) {
-			qti_qtimer_disable_int(tid);
+			/* The deadline may have elapsed during programming. */
+			plat_ic_clear_interrupt_pending(int_id);
+			break;
+		}
+		ret = qti_qtimer_enable_int(tid);
+		if (ret != 0) {
+			(void)qti_qtimer_stop(tid);
+			dsbsy();
+			plat_ic_clear_interrupt_pending(int_id);
 			break;
 		}
 
@@ -208,6 +214,20 @@ int qti_qtimer_ncc_cl_sleep_timer_start(qti_qtimer_id_t tid,
 	spin_unlock(&cl_timer_handle.lock[state_idx]);
 
 	return ret;
+}
+
+int qti_qtimer_ncc_cl_sleep_timer_start(qti_qtimer_id_t tid,
+					 uint64_t timeout_us,
+					 u_register_t target_cpu_mpidr)
+{
+	return ncc_cl_sleep_timer_start(tid, timeout_us, target_cpu_mpidr, false);
+}
+
+int qti_qtimer_ncc_cl_sleep_timer_start_at(qti_qtimer_id_t tid,
+					    uint64_t deadline,
+					    u_register_t target_cpu_mpidr)
+{
+	return ncc_cl_sleep_timer_start(tid, deadline, target_cpu_mpidr, true);
 }
 
 /*
@@ -240,6 +260,8 @@ int qti_qtimer_ncc_cl_sleep_timer_cancel(qti_qtimer_id_t tid)
 		ret = err;
 	}
 
+	dsbsy();
+	plat_ic_clear_interrupt_pending(qti_qtimer_get_secure_int_id(tid));
 	cl_timer_handle.active[state_idx] = false;
 
 	spin_unlock(&cl_timer_handle.lock[state_idx]);
