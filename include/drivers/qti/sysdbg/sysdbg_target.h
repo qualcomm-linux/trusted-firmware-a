@@ -28,6 +28,10 @@
  * and a sysdbg_target_config.h with the chipset constants (CPU count, clocks,
  * shared IMEM base) and a sysdbg_chip.mk listing its sources, including the
  * common sources validated on that chipset.
+ *
+ * sysdbg_cold_boot_init(), sysdbg_target_info_update() and
+ * sysdbg_target_enable() have default implementations that do nothing, for
+ * a chipset whose SDI has no cold boot part.
  */
 bool sysdbg_target_info_update(void);
 bool sysdbg_target_enable(void);

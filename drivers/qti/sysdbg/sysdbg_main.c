@@ -19,6 +19,29 @@
 
 #include <platform_def.h>
 
+/*
+ * Default cold boot hooks of the chipset contract, for a chipset whose SDI has
+ * no cold boot part. A chipset overrides them as needed.
+ */
+#pragma weak sysdbg_cold_boot_init
+#pragma weak sysdbg_target_info_update
+#pragma weak sysdbg_target_enable
+
+bool sysdbg_cold_boot_init(void)
+{
+	return true;
+}
+
+bool sysdbg_target_info_update(void)
+{
+	return true;
+}
+
+bool sysdbg_target_enable(void)
+{
+	return true;
+}
+
 int system_debug_main(void)
 {
 	bool status = true;
