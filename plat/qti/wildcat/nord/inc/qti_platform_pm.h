@@ -31,27 +31,30 @@
  * Local power state for retention. Valid for CPU and cluster power
  * domains
  */
-#define QTI_LOCAL_STATE_RET 5
+#define QTI_LOCAL_STATE_RET 15
 /*
  * Local power state for OFF/power down. Valid for CPU, cluster, RSC and PDC
  * power domains
  */
-#define QTI_LOCAL_STATE_OFF 6
+#define QTI_LOCAL_STATE_OFF 16
 /*
  * Local power state for DEEPOFF/power rail down. Valid for CPU, cluster and RSC
  * power domains
  */
-#define QTI_LOCAL_STATE_DEEPOFF 7
+#define QTI_LOCAL_STATE_DEEPOFF 17
 
 /* Context-retaining NCC LPM substates, all within the PSCI retention range.
  * Keep core C4 at least as deep as cluster CL4/CL5 for OS-initiated checks.
  */
 #define QTI_NORD_LOCAL_STATE_C3	2
-#define QTI_NORD_LOCAL_STATE_C4	5
+#define QTI_NORD_LOCAL_STATE_C4	QTI_LOCAL_STATE_RET
 #define QTI_NORD_LOCAL_STATE_CL4	4
-#define QTI_NORD_LOCAL_STATE_CL5	5
+#define QTI_NORD_LOCAL_STATE_CL5	QTI_LOCAL_STATE_RET
 /* SS1 retains CPU context and is selected by the system LPM controller. */
-#define QTI_NORD_LOCAL_STATE_SS1	QTI_LOCAL_STATE_RET
+#define QTI_NORD_LOCAL_STATE_SS1	5
+/* Eight SS3 variants retain CPU context. Offset encodes PDC/LLCC choices. */
+#define QTI_NORD_LOCAL_STATE_SS3_BASE	6
+#define QTI_NORD_LOCAL_STATE_SS3_LAST	13
 
 /*
  * This macro defines the deepest retention state possible. A higher state

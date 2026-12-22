@@ -444,7 +444,10 @@ const plat_psci_ops_t plat_qti_psci_pm_ops = {
 	.system_reset2 = qti_system_reset2,
 	.get_node_hw_state = NULL,
 	.translate_power_state_by_mpidr = NULL,
+#if !defined(QTI_NORD_LPM)
+	/* Nord SS3 is a retaining CPU_SUSPEND state, not SYSTEM_SUSPEND. */
 	.get_sys_suspend_power_state = qti_get_sys_suspend_power_state,
+#endif
 	.validate_power_state = qti_validate_power_state,
 };
 
