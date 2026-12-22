@@ -76,7 +76,7 @@ ENABLE_FEAT_SEL2 := 0
 # HWTRACE Support
 QTI_HWTRACE_SUPPORT := 0
 
-QTI_SDI_BUILD := 0
+QTI_SDI_BUILD := 1
 
 QTI_UART_CONSOLE := ${DEBUG}
 
@@ -294,3 +294,8 @@ include drivers/qti/watchdog/watchdog.mk
 PLAT_INCLUDES	+=	-Iinclude/drivers/qti/cpucp/${CHIPSET}
 
 include drivers/qti/sail_comm/sail_comm.mk
+
+# System Debug Image (SDI), see drivers/qti/sysdbg/sysdbg.mk
+ifeq (${QTI_SDI_BUILD},1)
+include drivers/qti/sysdbg/sysdbg.mk
+endif
