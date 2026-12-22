@@ -85,7 +85,18 @@ extern void sysdbg_reset_soc(void);
 static volatile bool sysdbg_pass1_started[PLATFORM_CORE_COUNT];
 static volatile bool sysdbg_pass1_done[PLATFORM_CORE_COUNT];
 
-/* Run the chipset's pass 1 steps in order. A failing step ends the pass. */
+static inline uint64_t sysdbg_current_sp(void)
+{
+	uint64_t sp;
+
+	__asm__ volatile ("mov %0, sp" : "=r" (sp));
+	return sp;
+}
+
+/*
+ * Run the chipset's pass 1 steps in order, logging the entry and exit of
+ * each. A failing step ends the pass.
+ */
 static void sysdbg_execute_pass(const sysdbg_pass_data_t *pass,
 				unsigned int cpu)
 {
@@ -96,13 +107,25 @@ static void sysdbg_execute_pass(const sysdbg_pass_data_t *pass,
 		return;
 	}
 
+	SYSDBG_LOG_EVENT(PASS_ENTER, (uint64_t)(uintptr_t)sysdbg_execute_pass,
+			 sysdbg_current_sp(), cpu);
+
 	for (i = 0U; (i < pass->num_steps) && status; i++) {
+		uintptr_t step = (uintptr_t)pass->steps[i];
+
+		SYSDBG_LOG_EVENT(ENTER_FCN, step, cpu,
+				 (pass->timestamp != NULL) ? pass->timestamp() : 0U);
 		status = pass->steps[i]();
+		SYSDBG_LOG_EVENT(EXIT_FCN, step, cpu,
+				 (pass->timestamp != NULL) ? pass->timestamp() : 0U);
 	}
 
 	if (!status) {
 		ERROR("SDI: pass 1 step %u failed\n", i - 1U);
 	}
+
+	SYSDBG_LOG_EVENT(PASS_EXIT, (uint64_t)(uintptr_t)sysdbg_execute_pass,
+			 sysdbg_current_sp(), cpu);
 }
 
 /*

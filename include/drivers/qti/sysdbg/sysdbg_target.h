@@ -8,6 +8,7 @@
 #define SYSDBG_TARGET_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /*
  * Chipset contract. The common SDI code (sysdbg_main.c, sysdbg_log.c, sysdbg_dcc*.c)
@@ -43,6 +44,8 @@ typedef bool (*sysdbg_pass_step_t)(void);
 typedef struct {
 	const sysdbg_pass_step_t *steps;
 	unsigned int num_steps;
+	/* Timestamp of the event log entries, or NULL */
+	uint64_t (*timestamp)(void);
 } sysdbg_pass_data_t;
 
 const sysdbg_pass_data_t *sysdbg_pass_config(void);

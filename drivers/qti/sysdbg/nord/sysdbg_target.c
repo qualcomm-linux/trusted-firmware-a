@@ -41,6 +41,28 @@ static bool sysdbg_icache_enable(void)
 	return true;
 }
 
+/*
+ * Timestamp of the event log: the MPM global counter, read through its read
+ * frame (the control frame reads as 0 in pass 1). Re-read HI to catch a carry
+ * from LO.
+ */
+static uint64_t sysdbg_get_timestamp(void)
+{
+	uint32_t hi, lo;
+
+	do {
+		hi = mmio_read_32(HWIO_MPM_READ_CNTCV_HI_ADDR);
+		lo = mmio_read_32(HWIO_MPM_READ_CNTCV_LO_ADDR);
+	} while (hi != mmio_read_32(HWIO_MPM_READ_CNTCV_HI_ADDR));
+
+	/* Same system counter, as seen by this core, if MPM is not readable */
+	if ((hi == 0U) && (lo == 0U)) {
+		return read_cntpct_el0();
+	}
+
+	return ((uint64_t)hi << 32) | lo;
+}
+
 static const sysdbg_pass_step_t sysdbg_pass_steps[] = {
 	sysdbg_clock_init,
 	sysdbg_icache_enable,
@@ -49,6 +71,7 @@ static const sysdbg_pass_step_t sysdbg_pass_steps[] = {
 static const sysdbg_pass_data_t sysdbg_pass_data = {
 	.steps = sysdbg_pass_steps,
 	.num_steps = ARRAY_SIZE(sysdbg_pass_steps),
+	.timestamp = sysdbg_get_timestamp,
 };
 
 const sysdbg_pass_data_t *sysdbg_pass_config(void)
