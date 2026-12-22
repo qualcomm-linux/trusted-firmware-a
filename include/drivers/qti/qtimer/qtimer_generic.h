@@ -48,6 +48,8 @@ typedef void *(*qti_qtimer_isr_t)(void *ctx);
  */
 bool qti_qtimer_is_tid_valid(qti_qtimer_id_t tid);
 int qti_qtimer_one_shot_start(qti_qtimer_id_t tid, uint64_t timeout_us);
+/* Physical counter ticks; returns -ETIMEDOUT if already due when armed. */
+int qti_qtimer_one_shot_start_at(qti_qtimer_id_t tid, uint64_t deadline);
 int qti_qtimer_stop(qti_qtimer_id_t tid);
 uint32_t qti_qtimer_get_secure_int_id(qti_qtimer_id_t tid);
 int qti_qtimer_enable_int(qti_qtimer_id_t tid);

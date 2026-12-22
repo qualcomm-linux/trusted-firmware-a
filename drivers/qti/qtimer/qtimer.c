@@ -170,6 +170,47 @@ int qti_qtimer_one_shot_start(qti_qtimer_id_t tid, uint64_t timeout_us)
 	return 0;
 }
 
+/*
+ * Migrate an absolute physical deadline without ticks -> usec -> ticks
+ * rounding or adding the programming latency to the caller's deadline.
+ * The frame and CPU counters must share an epoch and frequency.
+ */
+int qti_qtimer_one_shot_start_at(qti_qtimer_id_t tid, uint64_t deadline)
+{
+	uint64_t now;
+
+	if (!qti_qtimer_is_tid_valid(tid)) {
+		return -EINVAL;
+	}
+
+	(void)qti_qtimer_stop(tid);
+	dsbsy();
+	isb();
+	now = tid == QTI_TID_CP15 ? read_cntpct_el0() : qtimer_frame_read_safe(tid);
+	if (deadline <= now) {
+		return -ETIMEDOUT;
+	}
+
+	if (tid == QTI_TID_CP15) {
+		write_cntps_cval_el1(deadline);
+		isb();
+		write_cntps_ctl_el1(CNTP_CTL_ENABLE_BIT);
+	} else {
+		qtimer_frame_write(tid, deadline);
+		qtimer_frame_enable(tid);
+	}
+	dsbsy();
+	isb();
+	now = tid == QTI_TID_CP15 ? read_cntpct_el0() : qtimer_frame_read_safe(tid);
+	if (deadline <= now) {
+		(void)qti_qtimer_stop(tid);
+		dsbsy();
+		isb();
+		return -ETIMEDOUT;
+	}
+	return 0;
+}
+
 /** Stops (disables) the given one-shot timer. */
 int qti_qtimer_stop(qti_qtimer_id_t tid)
 {
