@@ -18,7 +18,7 @@
 
 /**
  * @file sysdbg_reset.c
- * @brief Shikra SDI cold boot/reset functions
+ * @brief SDI cold boot/reset functions
  */
 
 /*===========================================================================
@@ -42,11 +42,11 @@ typedef struct {
 #define MEM_SLICE_COUNT 3
 
 static const mem_slice_t mem_slices[MEM_SLICE_COUNT] = {
-	/* SHARED_IMEM_REGION1: Log buffer pointer at 0x0C11EAF8 */
+	/* SHARED_IMEM_REGION1: Log buffer pointer at SHARED_IMEM + 0xAF8 */
 	{ .base = SYSTEM_SHAREDIMEM_BASE, .offset = 0xAF8, .size = 0x20, .zinit = true },
-	/* SHARED_IMEM_REGION2: Reserved region at 0x0C11E764 */
+	/* SHARED_IMEM_REGION2: Reserved region at SHARED_IMEM + 0x764 */
 	{ .base = SYSTEM_SHAREDIMEM_BASE, .offset = 0x764, .size = 0x20, .zinit = true },
-	/* DUMP_TABLE_REGION: Dump table pointer at 0x0C11E010 */
+	/* DUMP_TABLE_REGION: Dump table pointer at SHARED_IMEM + 0x10 */
 	{ .base = SYSTEM_SHAREDIMEM_BASE, .offset = 0x10, .size = 0x8, .zinit = true }
 };
 
@@ -65,14 +65,14 @@ static bool sysdbg_dump_table_init(void)
 
 	INFO("SDI: Memory initialization (cold boot path)\n");
 
-	/* Write magic number to dump table at SHARED_IMEM+0x10 (0x0C11E010) */
+	/* Write magic number to the dump table pointer at SHARED_IMEM+0x10 */
 	dump_table_ptr = (uint64_t *)(SYSTEM_SHAREDIMEM_BASE + SYSDBG_DUMPTABLE_OFFSET);
 	*dump_table_ptr = SYSDBG_MAGIC_NUMBER;
 	INFO("SDI: Dump table initialized (magic=0x%llx at 0x%lx)\n",
 	     (unsigned long long)SYSDBG_MAGIC_NUMBER,
 	     (unsigned long)dump_table_ptr);
 
-	/* Write cold boot success cookie at SHARED_IMEM+0xB14 (0x0C11EB14) */
+	/* Write cold boot success cookie at SHARED_IMEM+0xB14 */
 	coldboot_status_ptr = (uint32_t *)(SYSTEM_SHAREDIMEM_BASE + SYSDBG_COLDBOOTST_OFFSET);
 	*coldboot_status_ptr = SYSTEM_DEBUG_IMAGE_ID;
 	INFO("SDI: Cold boot status written to 0x%lx (ID=0x%x)\n",
@@ -106,9 +106,4 @@ static bool sysdbg_memory_reset(void)
 bool sysdbg_cold_boot_init(void)
 {
 	return sysdbg_memory_reset();
-}
-
-uintptr_t sysdbg_get_shared_imem_base(void)
-{
-	return SYSTEM_SHAREDIMEM_BASE;
 }

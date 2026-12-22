@@ -13,6 +13,7 @@
 #include <drivers/qti/sysdbg/sysdbg_target.h>
 #include <drivers/qti/sysdbg/sysdbg_reset.h>
 #include <drivers/qti/sysdbg/sysdbg_main.h>
+#include <drivers/qti/sysdbg/sysdbg_dcc.h>
 #include <sysdbg_target_config.h>
 #include <sysdbg_hwio.h>
 
@@ -40,6 +41,11 @@ static bool target_info_init;
 
 /* Forward declarations */
 static bool sysdbg_target_cold_clock_init(void);
+
+uintptr_t sysdbg_get_shared_imem_base(void)
+{
+	return SYSTEM_SHAREDIMEM_BASE;
+}
 
 uint32_t sysdbg_get_chip_rev(void)
 {
@@ -234,6 +240,11 @@ bool sysdbg_target_enable(void)
 		return false;
 	}
 	INFO("SDI: PMIC PS_HOLD configuration complete\n");
+
+	INFO("SDI: Initializing DCC\n");
+	if (!sysdbg_dcc_init()) {
+		return false;
+	}
 
 	INFO("SDI: Target enable complete\n");
 	return true;

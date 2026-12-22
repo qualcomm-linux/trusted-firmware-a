@@ -17,6 +17,7 @@
  *   sysdbg_get_config()        SDI configuration (reset debug enables, timeouts)
  *   sysdbg_target_info_update()   cold boot: read chip info
  *   sysdbg_target_enable()       cold boot: arm the reset debug feature
+ *   sysdbg_pass_config()          crash path: the pass 1 steps
  *   sysdbg_target_reset_soc()     crash path: end of pass 1, trigger the reset
  *   sysdbg_wait_for_reset()       crash path: secondary core wait loop
  *   sysdbg_save_shared_data()  crash path: take the data handed over by the entry code
@@ -25,9 +26,24 @@
  *   sysdbg_entry_handler()     early reset path: SDI crash entry
  *
  * and a sysdbg_target_config.h with the chipset constants (CPU count, clocks,
- * shared IMEM base) and a sysdbg_chip.mk listing its sources and option defaults.
+ * shared IMEM base) and a sysdbg_chip.mk listing its sources, including the
+ * common sources validated on that chipset.
  */
 bool sysdbg_target_info_update(void);
 bool sysdbg_target_enable(void);
+
+/* A pass 1 step; returning false ends the pass */
+typedef bool (*sysdbg_pass_step_t)(void);
+
+/* Pass 1 steps of the chipset, run in order on CPU 0 */
+typedef struct {
+	const sysdbg_pass_step_t *steps;
+	unsigned int num_steps;
+} sysdbg_pass_data_t;
+
+const sysdbg_pass_data_t *sysdbg_pass_config(void);
+
+/* End of pass 1: trigger the reset to the next pass; does not return */
+void sysdbg_target_reset_soc(void);
 
 #endif /* SYSDBG_TARGET_H */
