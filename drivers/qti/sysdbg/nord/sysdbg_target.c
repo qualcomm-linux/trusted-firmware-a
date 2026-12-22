@@ -10,6 +10,7 @@
 
 #include <arch.h>
 #include <arch_helpers.h>
+#include <drivers/qti/sysdbg/sysdbg_mem_dump.h>
 #include <drivers/qti/sysdbg/sysdbg_reset.h>
 #include <drivers/qti/sysdbg/sysdbg_target.h>
 #include <lib/mmio.h>
@@ -65,6 +66,7 @@ static uint64_t sysdbg_get_timestamp(void)
 
 static const sysdbg_pass_step_t sysdbg_pass_steps[] = {
 	sysdbg_clock_init,
+	sysdbg_memory_dump_init,
 	sysdbg_icache_enable,
 };
 
