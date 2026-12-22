@@ -19,11 +19,8 @@
 #include <stdint.h>
 #include <lib/mmio.h>
 #include <drivers/qti/sysdbg/sysdbg_crumbs.h>
-
-/*
- * External functions
- */
-extern void sysdbg_target_reset_soc(void);  /* From sysdbg_target.c (IMEM) */
+#include <drivers/qti/sysdbg/sysdbg_log.h>
+#include <drivers/qti/sysdbg/sysdbg_target.h>
 
 /*
  * sysdbg_log_deinit - De-initialize logging subsystem
@@ -85,10 +82,9 @@ void sysdbg_log_deinit(void)
  *
  * Call chain:
  *   system_debug_exit() [sysdbg_main.c]
- *     -> sysdbg_reset_soc() [THIS FUNCTION - sysdbg_err.c, DDR]
- *       -> sysdbg_target_reset_soc() [sysdbg_target.c, IMEM]
- *         -> first_pass_complete() [sysdbg_target.c, IMEM]
- *           -> [Hardware Reset]
+ *     -> sysdbg_reset_soc() [THIS FUNCTION - sysdbg_err.c]
+ *       -> sysdbg_target_reset_soc() [chipset sysdbg_target.c]
+ *         -> [Hardware Reset]
  *
  * This function never returns - SoC resets to enter PASS2.
  */

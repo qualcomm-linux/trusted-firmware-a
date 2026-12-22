@@ -6,8 +6,6 @@
 
 # Shikra part of the SDI driver; included from drivers/qti/sysdbg/sysdbg.mk.
 
-SYSDBG_DCC		?=	1
-
 # Optional build-time overrides of the boot image's DDR self-refresh entry
 # points (see sysdbg_target_config.h for the defaults).
 ifneq (${SDI_DDR_INIT_ADDR},)
@@ -17,15 +15,14 @@ ifneq (${SDI_DDR_EXIT_ADDR},)
 $(eval $(call add_define,SDI_DDR_EXIT_ADDR))
 endif
 
-SYSDBG_CHIP_SOURCES	:=	${SYSDBG_PATH}/shikra/sysdbg_reset_check.S	\
+SYSDBG_CHIP_SOURCES	:=	${SYSDBG_PATH}/sysdbg_reset.c			\
+				${SYSDBG_PATH}/sysdbg_dcc.c			\
+				${SYSDBG_PATH}/asm/sysdbg_save_ctxt_armv8.S	\
+				${SYSDBG_PATH}/shikra/sysdbg_reset_check.S	\
 				${SYSDBG_PATH}/shikra/sysdbg_imem_entry.S	\
 				${SYSDBG_PATH}/shikra/sysdbg_ddr.c		\
 				${SYSDBG_PATH}/shikra/sysdbg_ddr_entry.S	\
-				${SYSDBG_PATH}/shikra/sysdbg_reset.c		\
-				${SYSDBG_PATH}/shikra/sysdbg_err.c		\
 				${SYSDBG_PATH}/shikra/sysdbg_target.c		\
-				${SYSDBG_PATH}/shikra/sysdbg_target_data.c
-
-ifeq (${SYSDBG_DCC},1)
-SYSDBG_CHIP_SOURCES	+=	${SYSDBG_PATH}/shikra/sysdbg_dcc_cfg.c
-endif
+				${SYSDBG_PATH}/shikra/sysdbg_target_data.c	\
+				${SYSDBG_PATH}/shikra/sysdbg_dcc_cfg.c		\
+				${SYSDBG_PATH}/shikra/sysdbg_dcc_hal.c

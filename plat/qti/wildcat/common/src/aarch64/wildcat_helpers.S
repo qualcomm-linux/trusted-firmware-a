@@ -11,14 +11,13 @@
 #include <drivers/console.h>
 
 #include <platform_def.h>
+#include <qti_sysdbg_macros.S>
 
 	.globl	plat_my_core_pos
 	.globl	plat_qti_core_pos_by_mpidr
 	.globl	plat_reset_handler
 	.globl	plat_panic_handler
 	.extern	qti_panic
-	.extern  sysdbg_reset_check
-	.extern  sysdbg_entry_handler
 
 	/* --------------------------------------------------------------------
 	 *  unsigned int plat_qti_core_pos_by_mpidr(uint64_t mpidr)
@@ -81,10 +80,7 @@ func plat_reset_handler
 	str	x18, [sp, #-16]!
 
 	/* Invoke SDI flow if in pass-1 */
-	bl      sysdbg_reset_check
-	cmp     x0, #0
-	/* sysdbg_entry_handler does not return - enters debug mode */
-	bne     sysdbg_entry_handler
+	qti_sysdbg_reset_hook
 	/* Execute CPUSS boot set up on every core. */
 	bl	plat_qti_cpu_boot_setup
 

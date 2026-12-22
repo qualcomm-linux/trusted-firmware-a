@@ -37,13 +37,3 @@ void __dead2 qti_panic(void)
 {
 	panic();
 }
-
-
-int sysdbg_reset_check(void)
-{
-	return 0;
-}
-
-void sysdbg_entry_handler(void)
-{
-}

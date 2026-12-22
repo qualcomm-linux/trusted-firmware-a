@@ -14,11 +14,33 @@
 #include <drivers/qti/sysdbg/sysdbg_main.h>
 #include <drivers/qti/sysdbg/sysdbg_reset.h>
 #include <drivers/qti/sysdbg/sysdbg_target.h>
-#ifdef SYSDBG_DCC
-#include <drivers/qti/sysdbg/sysdbg_dcc.h>
-#endif
 #include <drivers/qti/sysdbg/sysdbg_crumbs.h>
 #include <drivers/qti/sysdbg/sysdbg_log.h>
+
+#include <platform_def.h>
+
+/*
+ * Default cold boot hooks of the chipset contract, for a chipset whose SDI has
+ * no cold boot part. A chipset overrides them as needed.
+ */
+#pragma weak sysdbg_cold_boot_init
+#pragma weak sysdbg_target_info_update
+#pragma weak sysdbg_target_enable
+
+bool sysdbg_cold_boot_init(void)
+{
+	return true;
+}
+
+bool sysdbg_target_info_update(void)
+{
+	return true;
+}
+
+bool sysdbg_target_enable(void)
+{
+	return true;
+}
 
 int system_debug_main(void)
 {
@@ -40,11 +62,6 @@ int system_debug_main(void)
 	INFO("SDI: Enabling debug features\n");
 	status &= sysdbg_target_enable();
 
-	#ifdef SYSDBG_DCC
-	INFO("SDI: Initializing DCC\n");
-	status &= sysdbg_dcc_init();
-	#endif
-
 	if (!status) {
 		ERROR("SDI: Cold boot initialization incomplete\n");
 		return SYSDBG_ERROR;
@@ -63,6 +80,53 @@ int system_debug_main(void)
 
 /* External functions */
 extern void sysdbg_reset_soc(void);
+
+/* Pass 1 progress of each core, for inspection in the ramdump */
+static volatile bool sysdbg_pass1_started[PLATFORM_CORE_COUNT];
+static volatile bool sysdbg_pass1_done[PLATFORM_CORE_COUNT];
+
+static inline uint64_t sysdbg_current_sp(void)
+{
+	uint64_t sp;
+
+	__asm__ volatile ("mov %0, sp" : "=r" (sp));
+	return sp;
+}
+
+/*
+ * Run the chipset's pass 1 steps in order, logging the entry and exit of
+ * each. A failing step ends the pass.
+ */
+static void sysdbg_execute_pass(const sysdbg_pass_data_t *pass,
+				unsigned int cpu)
+{
+	bool status = true;
+	unsigned int i;
+
+	if (pass == NULL) {
+		return;
+	}
+
+	SYSDBG_LOG_EVENT(PASS_ENTER, (uint64_t)(uintptr_t)sysdbg_execute_pass,
+			 sysdbg_current_sp(), cpu);
+
+	for (i = 0U; (i < pass->num_steps) && status; i++) {
+		uintptr_t step = (uintptr_t)pass->steps[i];
+
+		SYSDBG_LOG_EVENT(ENTER_FCN, step, cpu,
+				 (pass->timestamp != NULL) ? pass->timestamp() : 0U);
+		status = pass->steps[i]();
+		SYSDBG_LOG_EVENT(EXIT_FCN, step, cpu,
+				 (pass->timestamp != NULL) ? pass->timestamp() : 0U);
+	}
+
+	if (!status) {
+		ERROR("SDI: pass 1 step %u failed\n", i - 1U);
+	}
+
+	SYSDBG_LOG_EVENT(PASS_EXIT, (uint64_t)(uintptr_t)sysdbg_execute_pass,
+			 sysdbg_current_sp(), cpu);
+}
 
 /*
  * get_current_cpu_seq - Get current CPU sequential number
@@ -124,13 +188,21 @@ void system_debug_exit(uint32_t cpu)
 /*
  * system_debug_reset_entry - Main crash path entry point
  *
- * Ported from TZ: sysdbg/qsee/src/sysdbg_main.c
- *
- * Called from system_debug_reset_handler() in sysdbg_entry.S, after DDR has
- * been taken out of self refresh. For now it only exits and triggers the reset
- * to the next pass.
+ * Called from the chipset's crash path entry code. Core 0 runs the chipset's
+ * pass 1 steps, then exits and triggers the reset to the next pass.
  */
 void system_debug_reset_entry(void)
 {
-	system_debug_exit(get_current_cpu_seq(SUBSYS_APPS));
+	unsigned int cpu = plat_my_core_pos();
+
+	sysdbg_pass1_started[cpu] = true;
+
+	if (cpu == 0U) {
+		sysdbg_execute_pass(sysdbg_pass_config(), cpu);
+	}
+
+	sysdbg_pass1_done[cpu] = true;
+	dsbsy();
+
+	system_debug_exit(cpu);
 }

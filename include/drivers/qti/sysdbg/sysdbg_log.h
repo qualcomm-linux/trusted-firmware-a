@@ -104,7 +104,7 @@ void sysdbg_log_event_id4(sysdbg_event_type event, uint64_t arg1, uint64_t arg2,
 /**
  * sysdbg_log_deinit() - De-initialize the logging buffer
  *
- * Saves useful information to another memory location.
+ * Called before the SoC reset at the end of pass 1. Defined in sysdbg_err.c.
  */
 void sysdbg_log_deinit(void);
 

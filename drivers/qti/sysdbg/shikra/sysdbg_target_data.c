@@ -16,6 +16,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <drivers/qti/sysdbg/sysdbg_main.h>
+#include <drivers/qti/sysdbg/sysdbg_target.h>
 
 /*===========================================================================
  * SDI Configuration Data for Shikra
@@ -87,4 +88,15 @@ static const sysdbg_config_t shikra_sysdbg_config = {
 const sysdbg_config_t *sysdbg_get_config(void)
 {
 	return &shikra_sysdbg_config;
+}
+
+/* Pass 1 steps of Shikra: none yet, pass 1 only triggers the next reset */
+static const sysdbg_pass_data_t shikra_pass_data = {
+	.steps = NULL,
+	.num_steps = 0U,
+};
+
+const sysdbg_pass_data_t *sysdbg_pass_config(void)
+{
+	return &shikra_pass_data;
 }
